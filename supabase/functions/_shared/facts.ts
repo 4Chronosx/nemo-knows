@@ -1,0 +1,28 @@
+/** A regulation-list entry that applies to an ingredient. */
+export interface RegulationHit {
+  /** Where the restriction applies, e.g. "Hawaii". */
+  region: string;
+  /** What is restricted, in plain words. */
+  summary: string;
+}
+
+/**
+ * What the fact retriever learned about one ingredient. Every field is optional
+ * because any source can be missing or fail; `sources` names only the sources
+ * that actually contributed.
+ */
+export interface FactSheet {
+  /** Official (INCI) name when a source gave one. */
+  officialName?: string;
+  /** Cosmetic functions, e.g. "UV FILTER". */
+  cosmeticFunctions?: string[];
+  /** The most sensitive acute aquatic result found. */
+  aquaticToxicity?: {
+    /** Lowest LC50 / EC50 in mg/L. */
+    lowestMgPerL: number;
+    endpoint?: string;
+    group?: string;
+  };
+  regulations?: RegulationHit[];
+  sources: string[];
+}
