@@ -13,9 +13,9 @@ export const KINDS = ['active', 'inactive'] as const;
 /** Stored in `sources` for every model-written rating. */
 export const ESTIMATE_SOURCE = 'llm-estimate';
 
-const MAX_NAME = 80;
-const MAX_PURPOSE = 120;
-const MAX_NOTE = 300;
+export const MAX_NAME = 80;
+export const MAX_PURPOSE = 120;
+export const MAX_NOTE = 300;
 
 /** One row of the `ingredients` table. */
 export interface IngredientRow {
@@ -37,7 +37,7 @@ export type EstimateResult =
   | { ok: true; row: IngredientRow }
   | { ok: false; reason: 'not_an_ingredient' | 'invalid' };
 
-const clamp = (value: unknown, max: number): string =>
+export const clamp = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.trim().slice(0, max).trim() : '';
 
 const slugify = (text: string): string =>
@@ -53,7 +53,17 @@ function shortHash(text: string): string {
   return hash.toString(36);
 }
 
-function oneOf<T extends string>(allowed: readonly T[], value: unknown): T | undefined {
+/**
+ * The id of a cached row, built from its cache key and a prefix that says where the
+ * rating came from ("est", "rules"), so it can never collide with a seed id such as
+ * "water" or with another kind of row. Empty when the key has nothing to build from.
+ */
+export function cacheId(prefix: string, key: string): string {
+  const slug = slugify(key).slice(0, 60);
+  return slug ? `${prefix}-${slug}-${shortHash(key)}` : '';
+}
+
+export function oneOf<T extends string>(allowed: readonly T[], value: unknown): T | undefined {
   return allowed.find((option) => option === value);
 }
 
@@ -79,8 +89,7 @@ export function toEstimateRow(raw: unknown, key: string): EstimateResult {
   const name = slugify(claimedName) ? claimedName : key;
   // The id comes from the cache key, never from the model's wording, and the "est-"
   // prefix keeps it from ever colliding with a seed id such as "water".
-  const slug = slugify(key).slice(0, 60);
-  const id = slug ? `est-${slug}-${shortHash(key)}` : '';
+  const id = cacheId('est', key);
   const claimedGroups: unknown = answer.sea_groups;
   if (!kind || !concern || !purpose || !note || !id || !Array.isArray(claimedGroups)) {
     return { ok: false, reason: 'invalid' };
