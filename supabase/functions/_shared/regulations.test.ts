@@ -20,6 +20,11 @@ describe('findRegulations', () => {
     expect(findRegulations(['4-METHYLBENZYLIDENE CAMPHOR'], list)).toHaveLength(1);
   });
 
+  it('treats hyphens and spaces alike, so a normalised name still matches', () => {
+    expect(findRegulations(['benzophenone 3'], [entry()])).toHaveLength(1);
+    expect(findRegulations(['ethylhexyl-methoxycinnamate'], [entry({ names: ['Ethylhexyl Methoxycinnamate'] })])).toHaveLength(1);
+  });
+
   it('matches when any of the given names is on the list', () => {
     expect(findRegulations(['some trade name', 'benzophenone-3'], [entry()])).toHaveLength(1);
   });

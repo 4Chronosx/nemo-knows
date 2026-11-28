@@ -16,10 +16,14 @@ export interface FactSheet {
   officialName?: string;
   /** Cosmetic functions, e.g. "UV FILTER". */
   cosmeticFunctions?: string[];
-  /** The most sensitive acute aquatic result found. */
+  /** Acute aquatic results (LC50 / EC50) found for the chemical. */
   aquaticToxicity?: {
-    /** Lowest LC50 / EC50 in mg/L. */
+    /** Lowest result in mg/L. */
     lowestMgPerL: number;
+    /** Median result in mg/L, for when the rating rule prefers it to the lowest. */
+    medianMgPerL?: number;
+    /** How many results the numbers above come from. */
+    results?: number;
     endpoint?: string;
     group?: string;
   };

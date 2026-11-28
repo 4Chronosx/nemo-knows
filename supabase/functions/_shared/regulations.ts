@@ -1,5 +1,5 @@
 import type { RegulationHit } from './facts.ts';
-import { lookupKey } from './lookup-key.ts';
+import { matchKey } from './match-key.ts';
 
 /** One restriction on one ingredient in one place, with where it came from. */
 export interface RegulationEntry {
@@ -69,15 +69,16 @@ export const REGULATIONS: readonly RegulationEntry[] = [
 
 /**
  * The regulations that apply to an ingredient known by any of `names`. A name
- * must match a listed name exactly (after trimming, lowercasing and collapsing
- * spaces); partial matches would flag unrelated ingredients.
+ * must match a listed name exactly once case, accents and punctuation are ignored
+ * (see matchKey, so "benzophenone 3" matches "Benzophenone-3"); partial matches
+ * would flag unrelated ingredients.
  */
 export function findRegulations(
   names: string[],
   entries: readonly RegulationEntry[],
 ): RegulationHit[] {
-  const wanted = new Set(names.map(lookupKey));
+  const wanted = new Set(names.map(matchKey).filter(Boolean));
   return entries
-    .filter((entry) => entry.names.some((name) => wanted.has(lookupKey(name))))
+    .filter((entry) => entry.names.some((name) => wanted.has(matchKey(name))))
     .map(({ region, summary }) => ({ region, summary }));
 }

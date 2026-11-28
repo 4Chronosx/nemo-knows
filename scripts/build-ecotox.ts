@@ -1,3 +1,4 @@
+import { formatCas } from '../supabase/functions/_shared/cas.ts';
 import { str } from './sql-literals.ts';
 
 /** The ECOTOX CSV columns this script reads. */
@@ -23,19 +24,10 @@ export interface ToxicityRow {
   results: number;
 }
 
-/**
- * ECOTOX stores CAS numbers as bare digits ("131577"). Returns the hyphenated form
- * ("131-57-7"), or null when the value is not a real CAS number: the check digit
- * must match, which also screens out other identifiers that are all digits.
- */
-export function formatCas(value: string): string | null {
-  if (!/^\d{5,10}$/.test(value)) return null;
-  const body = value.slice(0, -1);
-  let sum = 0;
-  for (let i = 0; i < body.length; i++) sum += Number(body[body.length - 1 - i]) * (i + 1);
-  if (sum % 10 !== Number(value.slice(-1))) return null;
-  return `${value.slice(0, -3)}-${value.slice(-3, -1)}-${value.slice(-1)}`;
-}
+// ECOTOX stores CAS numbers as bare digits ("131577"); formatCas hyphenates them and
+// rejects anything that is not a real CAS number. It lives in the shared folder so the
+// Edge Function reads CAS numbers the same way.
+export { formatCas };
 
 // Only LC50 / EC50 (the endpoints the thresholds are written for), only plain mg/L
 // (the file's standardised unit), and only exact values: a ">" or "<" says where the
