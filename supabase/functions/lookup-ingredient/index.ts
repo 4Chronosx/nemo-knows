@@ -3,16 +3,26 @@
 //
 // Secrets (supabase secrets set):  OPEN_ROUTER_API_KEY
 // Provided by Supabase:            SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Public data (no key needed):     PubChem (live), plus the ingredient_functions and
+//                                  aquatic_toxicity tables loaded by scripts/
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 import type { IngredientRow } from '../_shared/estimate.ts';
+import {
+  type FactDeps,
+  type FunctionRecord,
+  retrieveFacts,
+  type ToxicityRecord,
+} from '../_shared/fact-retriever.ts';
 import { handleLookup, type LookupDeps } from '../_shared/handle-lookup.ts';
-import { buildRequest } from '../_shared/prompt.ts';
+import { buildExplainRequest, buildRequest } from '../_shared/prompt.ts';
+import { fetchPubchemChemical } from '../_shared/sources/pubchem.ts';
 
 /** LLM lookups one install may spend per hour, and the whole app per day. */
 const USER_HOURLY_LIMIT = 30;
 const GLOBAL_DAILY_LIMIT = 2000;
 const MODEL_TIMEOUT_MS = 20_000;
+const PUBCHEM_TIMEOUT_MS = 8_000;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,6 +34,14 @@ const json = (body: unknown, status: number) =>
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
+
+interface ToxicityRow {
+  cas: string;
+  name: string;
+  lowest_mg_per_l: number;
+  median_mg_per_l: number;
+  results: number;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -46,6 +64,53 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => undefined);
 
+  /** Sends a request body to the model and returns its JSON answer (still untrusted). */
+  async function callModel(requestBody: unknown): Promise<unknown> {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-Title': 'Nemo-Knows',
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`OpenRouter responded ${response.status}`);
+    const completion = await response.json();
+    return JSON.parse(completion.choices?.[0]?.message?.content ?? 'null');
+  }
+
+  const factDeps: FactDeps = {
+    resolveChemical: (name) =>
+      fetchPubchemChemical(name, (url) =>
+        fetch(url, { signal: AbortSignal.timeout(PUBCHEM_TIMEOUT_MS) }),
+      ),
+
+    async findFunctions(names, cas) {
+      const { data, error } = await admin.rpc('find_ingredient_functions', {
+        p_names: names,
+        p_cas: cas,
+      });
+      if (error) throw error;
+      return (data ?? []) as FunctionRecord[];
+    },
+
+    async findToxicity(cas) {
+      const { data, error } = await admin.rpc('find_aquatic_toxicity', { p_cas: cas });
+      if (error) throw error;
+      return ((data ?? []) as ToxicityRow[]).map(
+        (row): ToxicityRecord => ({
+          cas: row.cas,
+          name: row.name,
+          lowestMgPerL: row.lowest_mg_per_l,
+          medianMgPerL: row.median_mg_per_l,
+          results: row.results,
+        }),
+      );
+    },
+  };
+
   const deps: LookupDeps = {
     async findCached(key) {
       const { data, error } = await admin.rpc('find_ingredient', { p_key: key });
@@ -63,21 +128,11 @@ Deno.serve(async (req) => {
       return data === true;
     },
 
-    async askModel(name) {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'X-Title': 'Nemo-Knows',
-        },
-        body: JSON.stringify(buildRequest(name)),
-        signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
-      });
-      if (!response.ok) throw new Error(`OpenRouter responded ${response.status}`);
-      const completion = await response.json();
-      return JSON.parse(completion.choices?.[0]?.message?.content ?? 'null');
-    },
+    retrieveFacts: (name) => retrieveFacts(name, factDeps),
+
+    explain: (name, facts, rating) => callModel(buildExplainRequest(name, facts, rating)),
+
+    askModel: (name) => callModel(buildRequest(name)),
 
     async save(row) {
       // If another request cached this name first, keep theirs and return it.

@@ -1,8 +1,9 @@
 import { type FactSheet } from './facts.ts';
 import { rate } from './rating-rules.ts';
 
-const withToxicity = (lowestMgPerL: number): FactSheet => ({
-  aquaticToxicity: { lowestMgPerL },
+// The median is what the rule rates; the lowest is set equal so these tests read simply.
+const withToxicity = (medianMgPerL: number, results = 5): FactSheet => ({
+  aquaticToxicity: { lowestMgPerL: medianMgPerL, medianMgPerL, results },
   sources: ['ecotox'],
 });
 
@@ -29,6 +30,40 @@ describe('rate', () => {
 
     it('states the measured value in the reason', () => {
       expect(rate(withToxicity(0.25))).toMatchObject({ reason: expect.stringContaining('0.25 mg/L') });
+    });
+  });
+
+  describe('which number decides', () => {
+    it('rates from the median result, not the lowest one', () => {
+      const facts: FactSheet = {
+        aquaticToxicity: { lowestMgPerL: 0.001, medianMgPerL: 50, results: 20 },
+        sources: ['ecotox'],
+      };
+      expect(rate(facts)).toMatchObject({ ok: true, concern: 'low' });
+    });
+
+    it('needs at least 3 results, so a rating never rests on one or two tests', () => {
+      expect(rate(withToxicity(0.5, 2))).toEqual({ ok: false, reason: 'no_data' });
+      expect(rate(withToxicity(0.5, 3))).toMatchObject({ ok: true, concern: 'high' });
+    });
+
+    it('reports no data when the median or the result count is missing', () => {
+      const noMedian: FactSheet = { aquaticToxicity: { lowestMgPerL: 0.5, results: 9 }, sources: [] };
+      const noCount: FactSheet = { aquaticToxicity: { lowestMgPerL: 0.5, medianMgPerL: 0.5 }, sources: [] };
+      expect(rate(noMedian)).toEqual({ ok: false, reason: 'no_data' });
+      expect(rate(noCount)).toEqual({ ok: false, reason: 'no_data' });
+    });
+
+    it('says how many results the median comes from', () => {
+      expect(rate(withToxicity(2, 7))).toMatchObject({ reason: expect.stringContaining('7 results') });
+    });
+
+    it('still applies a regulation match when there are too few results to rate from', () => {
+      const facts: FactSheet = {
+        ...withToxicity(500, 1),
+        regulations: [{ region: 'Hawaii', summary: 'Banned.' }],
+      };
+      expect(rate(facts)).toMatchObject({ ok: true, concern: 'high' });
     });
   });
 
