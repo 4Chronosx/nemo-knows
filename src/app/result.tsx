@@ -2,9 +2,20 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card, Disclaimer, Hero, IngredientRow, PrimaryButton, ScoreRing } from '@/components/ui';
+import {
+  Card,
+  Disclaimer,
+  Hero,
+  IngredientRow,
+  PendingRow,
+  type PendingStatus,
+  PrimaryButton,
+  ScoreRing,
+} from '@/components/ui';
 import { analyzeLabel } from '@/domain/analyze';
+import { lookupKey } from '@/domain/lookup-key';
 import type { Tier } from '@/domain/types';
+import { useResolvedIngredients } from '@/hooks/useResolvedIngredients';
 import { colors } from '@/theme/colors';
 
 const SAY: Record<Tier, string> = {
@@ -16,7 +27,22 @@ const SAY: Record<Tier, string> = {
 export default function ResultScreen() {
   const router = useRouter();
   const { text, name } = useLocalSearchParams<{ text?: string; name?: string }>();
-  const analysis = useMemo(() => analyzeLabel(text ?? '', name), [text, name]);
+  // What the phone already knows: shown immediately, no network involved.
+  const local = useMemo(() => analyzeLabel(text ?? '', name), [text, name]);
+  // Unknown names are looked up in the background and re-scored as each one lands.
+  const { resolved, statuses } = useResolvedIngredients(local.unknown);
+  const analysis = useMemo(() => analyzeLabel(text ?? '', name, resolved), [text, name, resolved]);
+
+  const pending = useMemo(() => {
+    const byKey = new Map<string, { name: string; status: PendingStatus }>();
+    for (const unknownName of local.unknown) {
+      const key = lookupKey(unknownName);
+      if (resolved.has(key) || byKey.has(key)) continue;
+      byKey.set(key, { name: unknownName, status: statuses.get(key) ?? 'checking' });
+    }
+    return [...byKey.values()];
+  }, [local.unknown, resolved, statuses]);
+  const checking = pending.some((item) => item.status === 'checking');
 
   if (analysis.isEmpty) {
     return (
@@ -29,25 +55,33 @@ export default function ResultScreen() {
     );
   }
 
-  const { counts, tier, rated, unknown } = analysis;
+  const { counts, tier, rated, coverage } = analysis;
   return (
     <View style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
         <Hero mood={tier ?? 'worried'}>
-          {tier ? SAY[tier] : 'I don’t know these ingredients yet, so I can’t give a score.'}
+          {checking
+            ? 'Hang on, I’m looking up a few ingredients…'
+            : tier
+              ? SAY[tier]
+              : 'I don’t know these ingredients yet, so I can’t give a score.'}
         </Hero>
 
         <Card>
           <View style={s.scoreRow}>
-            <ScoreRing score={analysis.score} tier={tier} />
+            <ScoreRing score={analysis.score} tier={tier} pending={checking} />
             <View style={s.scoreText}>
               <Text style={s.product}>{analysis.productName ?? 'Your product'}</Text>
-              <Text style={s.verdict}>{analysis.verdict}</Text>
-              {tier && (
+              <Text style={s.verdict}>{checking ? 'Calculating…' : analysis.verdict}</Text>
+              {tier && !checking && (
                 <Text style={s.counts}>
                   {counts.high} high, {counts.moderate} moderate, {counts.low} low
                 </Text>
               )}
+              <Text style={s.counts}>
+                Based on {coverage.rated} of {coverage.total} ingredients
+                {coverage.estimated > 0 ? ` · ${coverage.estimated} estimated` : ''}
+              </Text>
             </View>
           </View>
         </Card>
@@ -58,9 +92,9 @@ export default function ResultScreen() {
           {rated.map((item) => (
             <IngredientRow key={item.ingredient.id} item={item} />
           ))}
-          {unknown.length > 0 && (
-            <Text style={s.unknown}>Not in our database yet: {unknown.join(', ')}</Text>
-          )}
+          {pending.map((item) => (
+            <PendingRow key={item.name} name={item.name} status={item.status} />
+          ))}
         </Card>
 
         <Disclaimer />
@@ -79,5 +113,4 @@ const s = StyleSheet.create({
   counts: { color: colors.mute, fontSize: 13, marginTop: 2 },
   title: { color: colors.ink, fontSize: 18, fontWeight: '800' },
   sub: { color: colors.mute, fontSize: 14, marginBottom: 8 },
-  unknown: { color: colors.mute, fontSize: 13, marginTop: 12 },
 });

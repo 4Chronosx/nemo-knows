@@ -13,6 +13,11 @@ expo-env.d.ts
 /ios
 /android
 
+# Local secrets (the app reads EXPO_PUBLIC_* from here; never commit it)
+.env
+.env.*
+!.env.example
+
 # Misc
 .DS_Store
 *.log
