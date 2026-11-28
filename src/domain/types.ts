@@ -24,6 +24,8 @@ export interface Ingredient {
   concern: Concern;
   seaGroups: SeaGroupId[];
   note: string;
+  /** True for a best-guess rating from the backend; shown as "limited data". */
+  estimated?: boolean;
 }
 
 /** One ingredient name read from a label, before matching. */
@@ -51,8 +53,17 @@ export interface ScoreResult {
   counts: Record<Concern, number>;
 }
 
+/** How much of the label the score is based on. */
+export interface Coverage {
+  rated: number;
+  total: number;
+  /** How many of the rated ingredients are best-guess estimates. */
+  estimated: number;
+}
+
 export interface Analysis extends ScoreResult {
   productName?: string;
+  coverage: Coverage;
   /** Recognised ingredients, most concerning first. */
   rated: RatedIngredient[];
   /** Names that did not match anything in the database. */

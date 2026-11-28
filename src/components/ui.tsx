@@ -64,14 +64,25 @@ export function ChipButton({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-export function ScoreRing({ score, tier }: { score: number | null; tier: Tier | null }) {
-  const color = tier ? colors.concern[TIER_CONCERN[tier]].fg : colors.mute;
+export function ScoreRing({
+  score,
+  tier,
+  pending = false,
+}: {
+  score: number | null;
+  tier: Tier | null;
+  /** True while ingredients are still being looked up and the score isn't final. */
+  pending?: boolean;
+}) {
+  const color = tier && !pending ? colors.concern[TIER_CONCERN[tier]].fg : colors.mute;
+  const label = pending
+    ? 'Calculating score'
+    : score === null
+      ? 'No score'
+      : `Score ${score} out of 100`;
   return (
-    <View
-      accessible
-      accessibilityLabel={score === null ? 'No score' : `Score ${score} out of 100`}
-      style={[s.ring, { borderColor: color }]}>
-      <Text style={[s.ringText, { color }]}>{score === null ? '–' : score}</Text>
+    <View accessible accessibilityLabel={label} style={[s.ring, { borderColor: color }]}>
+      <Text style={[s.ringText, { color }]}>{pending ? '…' : score === null ? '–' : score}</Text>
     </View>
   );
 }
@@ -97,6 +108,11 @@ export function IngredientRow({ item }: { item: RatedIngredient }) {
           </Text>
         </View>
         <ConcernPill concern={ingredient.concern} />
+        {ingredient.estimated && (
+          <View style={s.tag}>
+            <Text style={s.tagText}>LIMITED DATA</Text>
+          </View>
+        )}
       </View>
       <Text style={s.detail}>
         <Text style={s.bold}>Purpose: </Text>
@@ -106,6 +122,35 @@ export function IngredientRow({ item }: { item: RatedIngredient }) {
         <Text style={s.bold}>Why it matters: </Text>
         {ingredient.note}
       </Text>
+    </View>
+  );
+}
+
+export type PendingStatus =
+  | 'checking'
+  | 'offline'
+  | 'rate_limited'
+  | 'not_found'
+  | 'failed'
+  | 'skipped';
+
+const PENDING_MESSAGE: Record<PendingStatus, string> = {
+  checking: 'Checking…',
+  offline: 'Needs a connection to check this one.',
+  rate_limited: 'I’ve looked up a lot for now. Try again in a little while.',
+  not_found: 'I couldn’t rate this one.',
+  failed: 'I couldn’t check this one right now.',
+  skipped: 'Not checked, because this list is long.',
+};
+
+/** An ingredient the on-device database doesn't know, while it's looked up or if it can't be. */
+export function PendingRow({ name, status }: { name: string; status: PendingStatus }) {
+  return (
+    <View
+      style={s.ingredient}
+      accessibilityLiveRegion={status === 'checking' ? 'none' : 'polite'}>
+      <Text style={s.ingredientName}>{name}</Text>
+      <Text style={s.detail}>{PENDING_MESSAGE[status]}</Text>
     </View>
   );
 }

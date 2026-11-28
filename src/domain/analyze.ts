@@ -1,22 +1,32 @@
+import { lookupKey } from './lookup-key';
 import { matchIngredient } from './matcher';
 import { parseIngredients } from './parser';
 import { scoreIngredients } from './scorer';
-import type { Analysis, Concern, RatedIngredient } from './types';
+import type { Analysis, Concern, Ingredient, RatedIngredient } from './types';
 
 const CONCERN_RANK: Record<Concern, number> = { high: 3, moderate: 2, low: 1 };
 
 /**
  * Reads a pasted ingredient list, matches it against the on-device database
- * and scores it. Pure and synchronous; later slices make the lookup async.
+ * and scores it. Pure and synchronous.
+ *
+ * `resolved` holds ingredients looked up remotely, keyed by lookupKey(name).
+ * It is an exact-name map, not extra aliases, so a generic looked-up name can't
+ * swallow other ingredients through substring matching. The on-device database
+ * always wins. Call again with a bigger map as lookups finish to re-score.
  */
-export function analyzeLabel(text: string, productName?: string): Analysis {
+export function analyzeLabel(
+  text: string,
+  productName?: string,
+  resolved?: ReadonlyMap<string, Ingredient>,
+): Analysis {
   const parsed = parseIngredients(text);
   const found: RatedIngredient[] = [];
   const unknown: string[] = [];
   const seen = new Set<string>();
 
   for (const item of parsed) {
-    const ingredient = matchIngredient(item.name);
+    const ingredient = matchIngredient(item.name) ?? resolved?.get(lookupKey(item.name));
     if (!ingredient) {
       unknown.push(item.name);
       continue;
@@ -42,6 +52,11 @@ export function analyzeLabel(text: string, productName?: string): Analysis {
 
   return {
     productName,
+    coverage: {
+      rated: rated.length,
+      total: rated.length + unknown.length,
+      estimated: rated.filter((entry) => entry.ingredient.estimated).length,
+    },
     rated,
     unknown,
     isEmpty: parsed.length === 0,
