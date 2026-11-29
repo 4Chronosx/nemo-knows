@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   Linking,
   Platform,
   ScrollView,
@@ -21,6 +22,7 @@ import { FadeIn } from '@/components/FadeIn';
 import { ModeSwitch } from '@/components/ModeSwitch';
 import { TypePanel } from '@/components/TypePanel';
 import { Banner, Card, ChipButton, Hero, PrimaryButton } from '@/components/ui';
+import { fitPreview, PREVIEW_ASPECT } from '@/domain/preview-fit';
 import { initialScanMode, parseScanMode, type ScanMode } from '@/domain/scan-mode';
 import { useBarcodeLookup } from '@/hooks/useBarcodeLookup';
 import { PHOTO_PROBLEM_TEXT, useLabelPhoto } from '@/hooks/useLabelPhoto';
@@ -55,6 +57,18 @@ export default function ScanScreen() {
   const [chosen, setChosen] = useState<ScanMode | null>(null);
   const [seenRequest, setSeenRequest] = useState(requestId);
   const [typed, setTyped] = useState('');
+  // The room the camera has to fit in, measured. The camera box is cut to the camera's own shape
+  // inside it, so the preview is never stretched, and never cropped to a shape the photo isn't.
+  const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
+  const onStageLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setStage((previous) =>
+      previous && previous.width === width && previous.height === height
+        ? previous
+        : { width, height },
+    );
+  };
+  const previewSize = stage ? fitPreview(stage.width, stage.height, PREVIEW_ASPECT) : null;
 
   if (requestId !== seenRequest) {
     setSeenRequest(requestId);
@@ -92,12 +106,18 @@ export default function ScanScreen() {
     if (next === mode) return;
     barcode.reset();
     photo.reset();
-    // Barcode and photo share one live preview. Only type lets it go.
-    if (next === 'type') setCameraReady(false);
+    // Barcode and photo share one live preview. Type lets it go, and so does a failed photo, which
+    // replaces the camera. Either way a fresh preview has to report ready again.
+    if (next === 'type' || photo.problem) setCameraReady(false);
     setChosen(next);
   };
 
   const typeInstead = () => selectMode('type');
+
+  const tryAnotherPhoto = () => {
+    setCameraReady(false);
+    photo.reset();
+  };
 
   let panel;
   if (mode === 'type') {
@@ -134,26 +154,55 @@ export default function ScanScreen() {
         </Card>
       </ScrollView>
     );
+  } else if (mode === 'photo' && photo.problem) {
+    // A failed photo replaces the camera, so a live preview is never squeezed to make room for it.
+    panel = (
+      <ScrollView contentContainerStyle={s.content}>
+        <View accessibilityLiveRegion="polite">
+          <Hero mood="worried">{PHOTO_PROBLEM_TEXT[photo.problem]}</Hero>
+        </View>
+        <Card>
+          {photo.problem === 'unsupported' ? (
+            <PrimaryButton label="Type instead" onPress={typeInstead} />
+          ) : (
+            <>
+              <PrimaryButton label="Try another photo" onPress={tryAnotherPhoto} />
+              <View style={s.gap} />
+              <ChipButton label="Type instead" onPress={typeInstead} />
+            </>
+          )}
+        </Card>
+      </ScrollView>
+    );
   } else {
     panel = (
       <View style={s.panel}>
-        <View style={s.camera} accessible accessibilityLabel={CAMERA_LABEL[mode]}>
-          {/* Only one camera preview may be live at a time, so it's unmounted whenever another screen is on top. */}
-          {focused && (
-            <CameraView
-              ref={camera}
-              style={StyleSheet.absoluteFill}
-              facing="back"
-              barcodeScannerSettings={mode === 'barcode' ? SCANNER_SETTINGS : undefined}
-              onBarcodeScanned={
-                mode === 'barcode' && barcode.phase === 'idle' ? barcode.onScanned : undefined
-              }
-              onCameraReady={() => setCameraReady(true)}
-            />
+        <View style={s.stage} onLayout={onStageLayout}>
+          {previewSize && (
+            <View style={[s.camera, previewSize]} accessible accessibilityLabel={CAMERA_LABEL[mode]}>
+              {/* Only one camera preview may be live at a time, so it's unmounted whenever another screen is on top. */}
+              {focused && (
+                <CameraView
+                  ref={camera}
+                  style={StyleSheet.absoluteFill}
+                  facing="back"
+                  // Asks for the same 4:3 picture the box is cut to, and shows all of it (Android).
+                  ratio="4:3"
+                  barcodeScannerSettings={mode === 'barcode' ? SCANNER_SETTINGS : undefined}
+                  onBarcodeScanned={
+                    mode === 'barcode' && barcode.phase === 'idle' ? barcode.onScanned : undefined
+                  }
+                  onCameraReady={() => setCameraReady(true)}
+                />
+              )}
+              <FadeIn key={mode} style={s.frameLayer}>
+                <View
+                  pointerEvents="none"
+                  style={[s.frame, mode === 'barcode' ? s.barcodeFrame : s.labelFrame]}
+                />
+              </FadeIn>
+            </View>
           )}
-          <FadeIn key={mode} style={s.frameLayer}>
-            <View pointerEvents="none" style={[s.frame, mode === 'barcode' ? s.barcodeFrame : s.labelFrame]} />
-          </FadeIn>
         </View>
 
         <FadeIn key={`actions-${mode}`} style={s.actions}>
@@ -175,21 +224,6 @@ export default function ScanScreen() {
                   : 'Hold a barcode inside the frame. I’ll scan it by myself.'}
               </Text>
             )
-          ) : photo.problem ? (
-            <>
-              <View accessibilityLiveRegion="polite">
-                <Hero mood="worried">{PHOTO_PROBLEM_TEXT[photo.problem]}</Hero>
-              </View>
-              {photo.problem === 'unsupported' ? (
-                <PrimaryButton label="Type instead" onPress={typeInstead} />
-              ) : (
-                <>
-                  <PrimaryButton label="Try another photo" onPress={photo.reset} />
-                  <View style={s.gap} />
-                  <ChipButton label="Type instead" onPress={typeInstead} />
-                </>
-              )}
-            </>
           ) : (
             <>
               {photo.phase === 'ready' && (
@@ -237,9 +271,9 @@ const s = StyleSheet.create({
   title: { color: colors.ink, fontSize: 18, fontWeight: '800', marginBottom: 4 },
   sub: { color: colors.mute, fontSize: 14, lineHeight: 20, marginBottom: 14 },
   gap: { height: 12 },
+  // The room the camera box is fitted into. Its size is set from outside, in previewSize.
+  stage: { flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center' },
   camera: {
-    flex: 1,
-    minHeight: 160,
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: colors.ink,
