@@ -11,6 +11,12 @@ describe('buildCleanLabelRequest', () => {
     });
   });
 
+  it('uses the model it is told to, and sends the same request otherwise', () => {
+    const other = buildCleanLabelRequest('Ingredients: Water', 'some-other-model');
+    expect(other.model).toBe('some-other-model');
+    expect({ ...other, model: MODEL }).toEqual(buildCleanLabelRequest('Ingredients: Water'));
+  });
+
   it('asks only for whether a list was found and the ingredients in label order, each with a kind', () => {
     const { schema } = buildCleanLabelRequest('x').response_format.json_schema;
     expect(Object.keys(schema.properties).sort()).toEqual(['found', 'ingredients']);

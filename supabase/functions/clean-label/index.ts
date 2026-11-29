@@ -3,13 +3,15 @@
 //
 // Cleans text the phone read from a label photo (the photo itself never leaves the phone).
 //
-// Secrets (supabase secrets set):  OPEN_ROUTER_API_KEY
-// Provided by Supabase:            SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// Secrets (supabase secrets set), at least one of the two keys:
+//   GEMINI_API_KEY       Google AI Studio key. Tried first, because its free tier costs nothing.
+//   OPEN_ROUTER_API_KEY  Tried after Gemini, or on its own when there is no Gemini key.
+//   CLEAN_LABEL_MODELS   Optional. Comma-separated Gemini models to try, best first.
+// Provided by Supabase:  SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
+import { askFirstAvailable, buildCleanLabelAttempts } from '../_shared/clean-label-chain.ts';
 import { handleCleanLabel } from '../_shared/handle-clean-label.ts';
-import { buildCleanLabelRequest } from '../_shared/label-prompt.ts';
-import { callOpenRouter } from '../_shared/openrouter.ts';
 
 /**
  * A scan spends one unit of the same per-install and app-wide quota as an ingredient lookup
@@ -17,7 +19,8 @@ import { callOpenRouter } from '../_shared/openrouter.ts';
  */
 const USER_HOURLY_LIMIT = 30;
 const GLOBAL_DAILY_LIMIT = 2000;
-const MODEL_TIMEOUT_MS = 30_000;
+// Per model. Several models may be tried one after another, so each gets a shorter wait.
+const MODEL_TIMEOUT_MS = 20_000;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -46,8 +49,15 @@ Deno.serve(async (req) => {
   const user = data.user;
   if (!user) return json({ error: 'unauthorized' }, 401);
 
-  const apiKey = Deno.env.get('OPEN_ROUTER_API_KEY');
-  if (!apiKey) return json({ error: 'clean_failed' }, 500);
+  const attempts = buildCleanLabelAttempts(
+    {
+      geminiKey: Deno.env.get('GEMINI_API_KEY'),
+      openRouterKey: Deno.env.get('OPEN_ROUTER_API_KEY'),
+      geminiModels: Deno.env.get('CLEAN_LABEL_MODELS'),
+    },
+    { timeoutMs: MODEL_TIMEOUT_MS },
+  );
+  if (attempts.length === 0) return json({ error: 'clean_failed' }, 500);
 
   const body = await req.json().catch(() => undefined);
 
@@ -62,8 +72,12 @@ Deno.serve(async (req) => {
       return data === true;
     },
 
+    // A model that fails is skipped for the next one. The reason is logged, because the app
+    // only ever sees "clean_failed" and an unpaid balance looked just like a broken camera.
     askModel: (text) =>
-      callOpenRouter(buildCleanLabelRequest(text), { apiKey, timeoutMs: MODEL_TIMEOUT_MS }),
+      askFirstAvailable(attempts, text, (label, error) =>
+        console.warn(`clean-label: ${label} failed: ${error instanceof Error ? error.message : String(error)}`),
+      ),
   });
   return json(result.body, result.status);
 });
