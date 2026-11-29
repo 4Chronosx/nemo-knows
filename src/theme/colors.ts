@@ -10,6 +10,8 @@ export const colors = {
   orange: '#FF7A1F',
   orangeInk: '#3A1500',
   orangeEdge: '#C75A0C',
+  /** Dims the screen behind a bottom sheet. */
+  scrim: 'rgba(6, 48, 63, 0.5)',
   concern: {
     high: { fg: '#B42318', bg: '#FDE8E6' },
     moderate: { fg: '#9A5B00', bg: '#FFF0D4' },
