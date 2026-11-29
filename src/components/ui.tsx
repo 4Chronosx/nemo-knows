@@ -130,11 +130,14 @@ export function ScoreRing({
   score,
   tier,
   pending = false,
+  size = 76,
 }: {
   score: number | null;
   tier: Tier | null;
   /** True while ingredients are still being looked up and the score isn't final. */
   pending?: boolean;
+  /** Width and height in points. The default suits the result screen; lists use a smaller one. */
+  size?: number;
 }) {
   const color = tier && !pending ? colors.concern[TIER_CONCERN[tier]].fg : colors.mute;
   const label = pending
@@ -143,8 +146,16 @@ export function ScoreRing({
       ? 'No score'
       : `Score ${score} out of 100`;
   return (
-    <View accessible accessibilityLabel={label} style={[s.ring, { borderColor: color }]}>
-      <Text style={[s.ringText, { color }]}>{pending ? '…' : score === null ? '–' : score}</Text>
+    <View
+      accessible
+      accessibilityLabel={label}
+      style={[
+        s.ring,
+        { borderColor: color, width: size, height: size, borderRadius: size / 2 },
+      ]}>
+      <Text style={[s.ringText, { color, fontSize: Math.round(size * 0.34) }]}>
+        {pending ? '…' : score === null ? '–' : score}
+      </Text>
     </View>
   );
 }
