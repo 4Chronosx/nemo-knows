@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { type ColorValue, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ColorValue, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -48,17 +48,34 @@ export function Card({ children }: { children: ReactNode }) {
   return <View style={s.card}>{children}</View>;
 }
 
-export function PrimaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+interface ButtonProps {
+  label: string;
+  onPress: () => void;
+  /** Greyed out and not tappable, e.g. for a feature that isn't built yet. */
+  disabled?: boolean;
+}
+
+export function PrimaryButton({ label, onPress, disabled = false }: ButtonProps) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.primary, pressed && s.pressed]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [s.primary, pressed && s.pressed, disabled && s.disabled]}>
       <Text style={s.primaryText}>{label}</Text>
     </Pressable>
   );
 }
 
-export function ChipButton({ label, onPress }: { label: string; onPress: () => void }) {
+export function ChipButton({ label, onPress, disabled = false }: ButtonProps) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.chip, pressed && s.pressed]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [s.chip, pressed && s.pressed, disabled && s.disabled]}>
       <Text style={s.chipText}>{label}</Text>
     </Pressable>
   );
@@ -159,6 +176,22 @@ export function Disclaimer() {
   return <Text style={s.disclaimer}>{DISCLAIMER}</Text>;
 }
 
+/** Credit the Open Database License asks for when a product came from Open Beauty Facts. */
+export function Attribution() {
+  return (
+    <Text style={s.disclaimer}>
+      Contains data from{' '}
+      <Text
+        accessibilityRole="link"
+        style={s.link}
+        onPress={() => void Linking.openURL('https://world.openbeautyfacts.org')}>
+        Open Beauty Facts
+      </Text>
+      , available under the Open Database License.
+    </Text>
+  );
+}
+
 export function TabIcon({ name, color }: { name: 'scan' | 'history'; color: ColorValue }) {
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -232,6 +265,8 @@ const s = StyleSheet.create({
   },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   pressed: { opacity: 0.8 },
+  disabled: { opacity: 0.45 },
+  link: { color: colors.sea, textDecorationLine: 'underline' },
   ring: {
     width: 76,
     height: 76,

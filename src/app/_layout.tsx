@@ -18,6 +18,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="paste" options={{ title: 'Type or paste' }} />
         <Stack.Screen name="result" options={{ title: 'Result' }} />
+        <Stack.Screen name="barcode-not-found" options={{ title: 'Not found' }} />
       </Stack>
     </>
   );

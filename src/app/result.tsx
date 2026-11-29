@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
+  Attribution,
   Card,
   Disclaimer,
   Hero,
@@ -26,7 +27,12 @@ const SAY: Record<Tier, string> = {
 
 export default function ResultScreen() {
   const router = useRouter();
-  const { text, name } = useLocalSearchParams<{ text?: string; name?: string }>();
+  const { text, name, source } = useLocalSearchParams<{
+    text?: string;
+    name?: string;
+    /** 'barcode' when the name and ingredients came from Open Beauty Facts. */
+    source?: string;
+  }>();
   // What the phone already knows: shown immediately, no network involved.
   const local = useMemo(() => analyzeLabel(text ?? '', name), [text, name]);
   // Unknown names are looked up in the background and re-scored as each one lands.
@@ -98,6 +104,7 @@ export default function ResultScreen() {
         </Card>
 
         <Disclaimer />
+        {source === 'barcode' && <Attribution />}
       </ScrollView>
     </View>
   );
