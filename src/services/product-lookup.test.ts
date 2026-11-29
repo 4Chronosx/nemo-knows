@@ -76,13 +76,26 @@ describe('lookupProduct', () => {
   });
 
   describe('not found', () => {
+    // The real service answers an unknown barcode with HTTP 404 plus a JSON body, not with 200.
     it.each([
-      ['an unknown barcode', NOT_FOUND],
-      ['an invalid barcode', INVALID],
-      ['a product of another type (food)', WRONG_TYPE],
-    ])('reports %s as not found', async (_label, body) => {
-      const { fetchFn } = fakeFetch(body);
+      ['an unknown barcode', NOT_FOUND, 404],
+      ['an invalid barcode', INVALID, 200],
+      ['a product of another type (food)', WRONG_TYPE, 404],
+    ])('reports %s as not found', async (_label, body, httpStatus) => {
+      const { fetchFn } = fakeFetch(body, httpStatus);
       expect(await lookupProduct('3600523307036', { fetchFn })).toEqual({ status: 'not_found' });
+    });
+
+    it('reports a 404 that is not the service’s own answer as failed, not as not found', async () => {
+      const fetchFn: FetchFn = () =>
+        Promise.resolve({
+          ok: false,
+          status: 404,
+          json: async () => {
+            throw new SyntaxError('Unexpected token <');
+          },
+        });
+      expect(await lookupProduct('3600523307036', { fetchFn })).toEqual({ status: 'failed' });
     });
 
     it.each([

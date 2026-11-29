@@ -64,7 +64,9 @@ export async function lookupProduct(
       headers: { 'User-Agent': USER_AGENT },
       signal: controller.signal,
     });
-    if (!response.ok) return { status: 'failed' };
+    // An unknown barcode comes back as HTTP 404 with a JSON body saying so, so a 404 is read, not rejected.
+    // If that body isn't JSON, json() throws and it lands in `failed` below.
+    if (!response.ok && response.status !== 404) return { status: 'failed' };
 
     const body = await response.json();
     if (typeof body !== 'object' || body === null) return { status: 'failed' };
