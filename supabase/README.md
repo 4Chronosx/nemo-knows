@@ -13,7 +13,7 @@ miss, rates the ingredient from public data and caches the result:
 3. **Fall back to a labelled estimate** (`rating_origin = 'llm_estimate'`, shown as
    "limited data") when there is nothing to rate from.
 
-The OpenRouter key exists only as a function secret. No other key is needed.
+Model keys exist only as function secrets. The app itself holds no model key.
 
 > **Status:** covered by unit tests (`npm test`) and checked live on 2026-11-29 against the
 > linked Supabase project (see "Live check" at the end). Not yet signed off by the project
@@ -28,6 +28,29 @@ The OpenRouter key exists only as a function secret. No other key is needed.
 5. Set the model key without printing it (values come from `.env`):
    `supabase secrets set OPEN_ROUTER_API_KEY=<key>`
 6. `supabase functions deploy lookup-ingredient`
+
+## Label photo cleanup (`clean-label`)
+
+The app reads a label photo on the phone and sends only the text to the `clean-label`
+function. A model picks out the ingredient list and fixes scan mistakes ("0xybenzone" becomes
+"Oxybenzone"). It needs at least one model key, set as a function secret:
+
+| Secret | What it does |
+|---|---|
+| `GEMINI_API_KEY` | A Google AI Studio key. Tried first, because its free tier costs nothing. |
+| `OPEN_ROUTER_API_KEY` | Tried after Gemini, or on its own when there is no Gemini key. Needs credit: OpenRouter holds back the worst-case cost of a request up front and refuses it (HTTP 402) when the balance can't cover that, even though a scan costs a fraction of a cent. |
+| `CLEAN_LABEL_MODELS` | Optional. Comma-separated Gemini models to try, best first. Defaults to `gemini-3.5-flash-lite,gemini-flash-lite-latest`. Model names get retired (the 2.5 models already were for new users), so this can change without a code change. |
+
+```
+supabase secrets set GEMINI_API_KEY=<key>
+supabase functions deploy clean-label
+```
+
+A model that fails (busy, retired, out of credit, timed out) is skipped for the next one in
+order: each Gemini model, then OpenRouter. Every skip is logged as
+`clean-label: <model> failed: <reason>` (`supabase functions logs clean-label`), because the
+app only ever shows one generic "something went wrong" message. Free tiers have request
+limits and different data terms from paid ones; only label text is sent, never the photo.
 
 ## Data sources, access and limits
 

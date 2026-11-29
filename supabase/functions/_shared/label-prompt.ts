@@ -38,10 +38,13 @@ const schema = {
   additionalProperties: false,
 } as const;
 
-/** The OpenRouter chat-completions request body that cleans text read from a label photo. */
-export function buildCleanLabelRequest(text: string) {
+/**
+ * The chat-completions request body that cleans text read from a label photo.
+ * The body is the same for every provider; only the model name differs, so it is a parameter.
+ */
+export function buildCleanLabelRequest(text: string, model: string = MODEL) {
   return {
-    model: MODEL,
+    model,
     temperature: 0.1,
     // About 80 ingredients at ~12 tokens each. Capped so one scan has a bounded cost
     // and a small credit balance is not rejected for reserving the model's maximum.
