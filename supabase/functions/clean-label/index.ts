@@ -1,0 +1,69 @@
+// Deno runtime (Supabase Edge Function). This file only wires real services into
+// the flow in ../_shared/handle-clean-label.ts, which is where the decisions are tested.
+//
+// Cleans text the phone read from a label photo (the photo itself never leaves the phone).
+//
+// Secrets (supabase secrets set):  OPEN_ROUTER_API_KEY
+// Provided by Supabase:            SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
+import { handleCleanLabel } from '../_shared/handle-clean-label.ts';
+import { buildCleanLabelRequest } from '../_shared/label-prompt.ts';
+import { callOpenRouter } from '../_shared/openrouter.ts';
+
+/**
+ * A scan spends one unit of the same per-install and app-wide quota as an ingredient lookup
+ * (the consume_lookup counter), so the limits below match lookup-ingredient.
+ */
+const USER_HOURLY_LIMIT = 30;
+const GLOBAL_DAILY_LIMIT = 2000;
+const MODEL_TIMEOUT_MS = 30_000;
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+const json = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+
+  // The service-role client never leaves this function; it is how we read and write the tables.
+  const admin = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    { auth: { persistSession: false } },
+  );
+
+  const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+  const { data } = token ? await admin.auth.getUser(token) : { data: { user: null } };
+  const user = data.user;
+  if (!user) return json({ error: 'unauthorized' }, 401);
+
+  const apiKey = Deno.env.get('OPEN_ROUTER_API_KEY');
+  if (!apiKey) return json({ error: 'clean_failed' }, 500);
+
+  const body = await req.json().catch(() => undefined);
+
+  const result = await handleCleanLabel(body, {
+    async consumeQuota() {
+      const { data, error } = await admin.rpc('consume_lookup', {
+        p_user: user.id,
+        p_user_limit: USER_HOURLY_LIMIT,
+        p_global_limit: GLOBAL_DAILY_LIMIT,
+      });
+      if (error) throw error;
+      return data === true;
+    },
+
+    askModel: (text) =>
+      callOpenRouter(buildCleanLabelRequest(text), { apiKey, timeoutMs: MODEL_TIMEOUT_MS }),
+  });
+  return json(result.body, result.status);
+});

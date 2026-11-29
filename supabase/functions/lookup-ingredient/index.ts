@@ -15,6 +15,7 @@ import {
   type ToxicityRecord,
 } from '../_shared/fact-retriever.ts';
 import { handleLookup, type LookupDeps } from '../_shared/handle-lookup.ts';
+import { callOpenRouter } from '../_shared/openrouter.ts';
 import { buildExplainRequest, buildRequest } from '../_shared/prompt.ts';
 import { fetchPubchemChemical } from '../_shared/sources/pubchem.ts';
 
@@ -66,21 +67,8 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => undefined);
 
   /** Sends a request body to the model and returns its JSON answer (still untrusted). */
-  async function callModel(requestBody: unknown): Promise<unknown> {
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'X-Title': 'Nemo-Knows',
-      },
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error(`OpenRouter responded ${response.status}`);
-    const completion = await response.json();
-    return JSON.parse(completion.choices?.[0]?.message?.content ?? 'null');
-  }
+  const callModel = (requestBody: unknown) =>
+    callOpenRouter(requestBody, { apiKey, timeoutMs: MODEL_TIMEOUT_MS });
 
   const factDeps: FactDeps = {
     resolveChemical: (name) =>
