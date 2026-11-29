@@ -14,7 +14,11 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "package": "com.chronosx.nemoknows"
     },
     "plugins": [
       "expo-router",
@@ -35,6 +39,22 @@
           "recordAudioAndroid": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1512c3a8-a580-40e5-aeb8-5fd3bbdf80e5"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.4chronosx.nemoknows",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    }
   }
 }
