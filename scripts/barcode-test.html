@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barcode test sheet</title>
+<style>
+  :root {
+    --bg: #e6f6fb; --card: #ffffff; --ink: #06303f; --mute: #4a6f7d; --line: #a9d3e2;
+    --sea: #0b6e99; --ok: #18723f; --okbg: #dff5e8; --warn: #9a5b00; --warnbg: #fff0d4;
+    --bad: #b42318; --badbg: #fde8e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c1f27; --card: #12303c; --ink: #e6f6fb; --mute: #9ec3d1; --line: #2a5566;
+      --sea: #6cc4e8; --ok: #7fdca3; --okbg: #14391f; --warn: #f5c36b; --warnbg: #3d2c0a;
+      --bad: #ff9d94; --badbg: #4a1612;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  h2 { margin: 32px 0 4px; font-size: 20px; }
+  p.sub { margin: 0 0 12px; color: var(--mute); }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center;
+    background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 12px 16px; margin: 16px 0;
+  }
+  .controls label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  input[type=range] { width: 220px; accent-color: var(--sea); }
+  .tips { color: var(--mute); font-size: 14px; margin: 0; padding-left: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-w, 340px)), 1fr)); gap: 16px; }
+  .card {
+    background: var(--card); border: 2px solid var(--line); border-radius: 20px; padding: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .card h3 { margin: 0; font-size: 16px; }
+  .pill { align-self: flex-start; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 700; }
+  .pill.found { background: var(--okbg); color: var(--ok); }
+  .pill.miss { background: var(--warnbg); color: var(--warn); }
+  .pill.bad { background: var(--badbg); color: var(--bad); }
+  .note { color: var(--mute); font-size: 14px; margin: 0; }
+  /* Barcodes are always black on white with a quiet zone, whatever the theme. */
+  .bars { background: #fff; border-radius: 12px; padding: 8px; }
+  .bars svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Barcode test sheet</h1>
+  <p class="sub">Open this on a computer, then point the Nemo-Knows Scan tab at a barcode on the screen.</p>
+
+  <div class="controls">
+    <label>Size
+      <input id="size" type="range" min="240" max="640" step="20" value="340" aria-label="Barcode size">
+    </label>
+    <ul class="tips">
+      <li>Turn screen brightness up and hold the phone 15–30 cm away.</li>
+      <li>If it won't scan, make the barcode bigger. Shiny screens and moiré can confuse the camera.</li>
+    </ul>
+  </div>
+
+  <h2>Should open a result</h2>
+  <p class="sub">Open Beauty Facts has a product name and ingredient list for these.</p>
+  <div class="grid" id="found"></div>
+
+  <h2>Should show "I couldn't find that product"</h2>
+  <p class="sub">These barcodes are valid but have nothing usable in Open Beauty Facts.</p>
+  <div class="grid" id="miss"></div>
+</main>
+
+<script>
+  // Checked against the live Open Beauty Facts API on 2026-11-29.
+  const FOUND = [
+    { code: '3662361002146', product: 'SVR Spray Sun Secure SPF 50+', note: 'Good all-round test.' },
+    { code: '3337875917407', product: 'La Roche-Posay Anthelios UVMune 400 Fluido', note: '' },
+    { code: '3337875917872', product: 'La Roche-Posay Anthelios UVMune 400 hydrating milk', note: '' },
+    { code: '8710444220828', product: 'Zenova Suncare SPF 50 Sunspray', note: '' },
+    { code: '8906087775713', product: 'The Derma Co aqua gel sunscreen', note: '' },
+    { code: '0086800687900', product: 'Neutrogena Sunscreen', note: 'A US UPC-A code (086800687900). Its ingredient text is messy.' },
+    { code: '3600542520294', product: 'Garnier Ambre Solaire', note: 'Ingredient list has no commas, so expect odd ingredient matching.' },
+  ];
+  const MISS = [
+    { code: '3600523307036', product: 'Unknown to Open Beauty Facts', note: 'Should show not-found, not the "couldn’t look it up" error.' },
+    { code: '3600551125282', product: 'Mixa', note: 'In the database but has no ingredient list.' },
+    { code: '3017620422003', product: 'Nutella (a food)', note: 'Open Beauty Facts reports a different product type.' },
+  ];
+
+  // EAN-13. A UPC-A code is the same bars with a leading 0.
+  const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const flip = (s) => [...s].map((c) => (c === '0' ? '1' : '0')).join('');
+  const R = L.map(flip);
+  const G = R.map((s) => [...s].reverse().join(''));
+  const PARITY = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+
+  function checkDigitOk(code) {
+    const d = [...code].map(Number);
+    const sum = d.slice(0, 12).reduce((t, n, i) => t + n * (i % 2 ? 3 : 1), 0);
+    return (10 - (sum % 10)) % 10 === d[12];
+  }
+
+  function modules(code) {
+    const d = [...code].map(Number);
+    const parity = PARITY[d[0]];
+    let bits = '101';
+    for (let i = 0; i < 6; i++) bits += (parity[i] === 'L' ? L : G)[d[i + 1]];
+    bits += '01010';
+    for (let i = 7; i < 13; i++) bits += R[d[i]];
+    return bits + '101'; // 95 modules
+  }
+
+  function svg(code) {
+    const bits = modules(code);
+    const quiet = 11, height = 90, width = bits.length + quiet * 2;
+    let bars = '';
+    for (let i = 0; i < bits.length; ) {
+      if (bits[i] === '0') { i++; continue; }
+      let j = i;
+      while (j < bits.length && bits[j] === '1') j++;
+      bars += `<rect x="${quiet + i}" y="0" width="${j - i}" height="${height}"/>`;
+      i = j;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height + 14}" role="img" aria-label="Barcode ${code}" shape-rendering="crispEdges">
+      <rect width="${width}" height="${height + 14}" fill="#fff"/><g fill="#000">${bars}</g>
+      <text x="${width / 2}" y="${height + 11}" text-anchor="middle" font-family="monospace" font-size="11" fill="#000">${code}</text></svg>`;
+  }
+
+  function card(item, kind) {
+    const ok = /^\d{13}$/.test(item.code) && checkDigitOk(item.code);
+    const el = document.createElement('article');
+    el.className = 'card';
+    el.innerHTML = `
+      <h3></h3>
+      <span class="pill ${ok ? kind : 'bad'}">${ok ? (kind === 'found' ? 'Expect: result screen' : 'Expect: not found') : 'Invalid check digit'}</span>
+      <div class="bars">${ok ? svg(item.code) : ''}</div>
+      <p class="note"></p>`;
+    el.querySelector('h3').textContent = item.product;
+    el.querySelector('.note').textContent = item.note;
+    return el;
+  }
+
+  FOUND.forEach((item) => document.getElementById('found').append(card(item, 'found')));
+  MISS.forEach((item) => document.getElementById('miss').append(card(item, 'miss')));
+
+  const size = document.getElementById('size');
+  size.addEventListener('input', () => document.documentElement.style.setProperty('--card-w', `${size.value}px`));
+</script>
+</body>
+</html>
