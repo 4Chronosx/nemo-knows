@@ -1,0 +1,18 @@
+{
+  "InformationList": {
+    "Information": [
+      {
+        "CID": 4632,
+        "Synonym": [
+          "oxybenzone",
+          "131-57-7",
+          "2-HYDROXY-4-METHOXYBENZOPHENONE",
+          "Benzophenone-3",
+          "2-Benzoyl-5-methoxyphenol",
+          "Oxybenzon"
+        ],
+        "_trimmed": "Recorded from PubChem PUG REST; Synonym list cut from 233 entries to the first 6 plus every CAS number."
+      }
+    ]
+  }
+}

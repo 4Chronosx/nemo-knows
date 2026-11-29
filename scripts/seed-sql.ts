@@ -1,8 +1,6 @@
 import { lookupKey } from '../src/domain/lookup-key';
 import type { Ingredient } from '../src/domain/types';
-
-const str = (value: string) => `'${value.replace(/'/g, "''")}'`;
-const arr = (values: readonly string[]) => `array[${values.map(str).join(', ')}]::text[]`;
+import { arr, str } from './sql-literals';
 
 /** SQL that loads the on-device seed ingredients into public.ingredients. */
 export function buildSeedSql(ingredients: readonly Ingredient[]): string {
