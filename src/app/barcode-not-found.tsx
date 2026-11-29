@@ -7,6 +7,11 @@ import { colors } from '@/theme/colors';
 /** Shown when a scanned barcode isn't in Open Beauty Facts, or has no ingredient list there. */
 export default function BarcodeNotFoundScreen() {
   const router = useRouter();
+  // Back to the Scan tab in the mode asked for. `n` makes each request new, even for the same mode,
+  // so a second "not found" still switches the mode. Dismissing (not pushing) means going back from
+  // there returns to the camera, not to this screen.
+  const tryInstead = (mode: 'photo' | 'type') =>
+    router.dismissTo({ pathname: '/', params: { mode, n: String(Date.now()) } });
   return (
     <View style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
@@ -14,10 +19,9 @@ export default function BarcodeNotFoundScreen() {
         <Card>
           <Text style={s.title}>No worries, you can still check it</Text>
           <Text style={s.sub}>Read me the ingredient list from the back of the label instead.</Text>
-          {/* replace, so going back from the photo or paste screen returns to the camera, not to this screen. */}
-          <PrimaryButton label="Photo of ingredients" onPress={() => router.replace('/label-photo')} />
+          <PrimaryButton label="Photo of ingredients" onPress={() => tryInstead('photo')} />
           <View style={s.gap} />
-          <ChipButton label="Type or paste ingredients" onPress={() => router.replace('/paste')} />
+          <ChipButton label="Type the ingredients" onPress={() => tryInstead('type')} />
         </Card>
       </ScrollView>
     </View>

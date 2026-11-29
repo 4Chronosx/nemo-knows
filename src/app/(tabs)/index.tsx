@@ -1,50 +1,81 @@
 import {
-  type BarcodeScanningResult,
   type BarcodeType,
   CameraView,
   PermissionStatus,
   useCameraPermissions,
 } from 'expo-camera';
-import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
+import { FadeIn } from '@/components/FadeIn';
+import { ModeSwitch } from '@/components/ModeSwitch';
+import { TypePanel } from '@/components/TypePanel';
 import { Banner, Card, ChipButton, Hero, PrimaryButton } from '@/components/ui';
-import { analyzeLabel } from '@/domain/analyze';
-import { lookupProduct } from '@/services/product-lookup';
+import { initialScanMode, parseScanMode, type ScanMode } from '@/domain/scan-mode';
+import { useBarcodeLookup } from '@/hooks/useBarcodeLookup';
+import { PHOTO_PROBLEM_TEXT, useLabelPhoto } from '@/hooks/useLabelPhoto';
 import { colors } from '@/theme/colors';
 
 /** The retail barcodes on cosmetics. QR and the rest would only produce false hits. */
 const BARCODE_TYPES: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e'];
 const SCANNER_SETTINGS = { barcodeTypes: BARCODE_TYPES };
 
-type Phase = 'idle' | 'looking' | 'unavailable';
+const CAMERA_LABEL: Record<Exclude<ScanMode, 'type'>, string> = {
+  barcode: 'Camera view. Point it at a product barcode.',
+  photo: 'Camera view. Point it at the ingredient list on the label.',
+};
+
+const BLOCKED_TEXT: Record<Exclude<ScanMode, 'type'>, string> = {
+  barcode: 'I can’t scan barcodes without the camera, but you can still type a list.',
+  photo: 'I can’t photograph the label without the camera, but you can still type a list.',
+};
 
 export default function ScanScreen() {
-  const router = useRouter();
   const focused = useIsFocused();
-  const [permission, requestPermission, getPermission] = useCameraPermissions();
-  const [phase, setPhase] = useState<Phase>('idle');
-  // The camera reports the same barcode many times a second. Only the first one counts,
-  // because the lookup service asks for one request per real scan.
-  const locked = useRef(false);
-  const lookup = useRef<AbortController | null>(null);
+  // Other screens can ask for a mode, e.g. "not found" offering a photo. `n` changes with each
+  // request, so asking for the same mode twice still counts as a new request.
+  const { mode: modeParam, n: requestId } = useLocalSearchParams<{ mode?: string; n?: string }>();
+  const requested = parseScanMode(modeParam);
 
-  // Arriving at (or coming back to) the tab: ready for a fresh scan. Leaving: drop any lookup.
-  useFocusEffect(
-    useCallback(() => {
-      locked.current = false;
-      setPhase('idle');
-      return () => lookup.current?.abort();
-    }, []),
-  );
+  const camera = useRef<CameraView>(null);
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
+  const [cameraReady, setCameraReady] = useState(false);
+  // Opens on barcode. Once the person picks a mode it stays for the session, so coming back from
+  // a result lands where they were.
+  const [chosen, setChosen] = useState<ScanMode | null>(null);
+  const [seenRequest, setSeenRequest] = useState(requestId);
+  const [typed, setTyped] = useState('');
+
+  if (requestId !== seenRequest) {
+    setSeenRequest(requestId);
+    if (requested) setChosen(requested);
+  }
+  const mode = chosen ?? requested ?? initialScanMode(permission);
+
+  const barcode = useBarcodeLookup();
+  const photo = useLabelPhoto(camera, cameraReady);
+  const busy = photo.phase !== 'ready';
 
   // Camera-first: ask straight away on first launch rather than behind a button.
   useEffect(() => {
-    if (permission?.status === PermissionStatus.UNDETERMINED && permission.canAskAgain) {
+    if (
+      mode !== 'type' &&
+      permission?.status === PermissionStatus.UNDETERMINED &&
+      permission.canAskAgain
+    ) {
       void requestPermission();
     }
-  }, [permission, requestPermission]);
+  }, [mode, permission, requestPermission]);
 
   // Coming back from system settings after changing the permission.
   useEffect(() => {
@@ -54,74 +85,128 @@ export default function ScanScreen() {
     return () => subscription.remove();
   }, [getPermission]);
 
-  const onScanned = useCallback(
-    async ({ data }: BarcodeScanningResult) => {
-      if (locked.current) return;
-      locked.current = true;
-      setPhase('looking');
+  // The preview is unmounted while another screen is on top, so it isn't ready when we return.
+  useFocusEffect(useCallback(() => () => setCameraReady(false), []));
 
-      const controller = new AbortController();
-      lookup.current = controller;
-      const outcome = await lookupProduct(data, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-
-      if (outcome.status === 'found' && !analyzeLabel(outcome.ingredients).isEmpty) {
-        router.push({
-          pathname: '/result',
-          params: {
-            text: outcome.ingredients,
-            ...(outcome.name && { name: outcome.name }),
-            source: 'barcode',
-          },
-        });
-      } else if (outcome.status === 'found' || outcome.status === 'not_found') {
-        router.push('/barcode-not-found');
-      } else {
-        setPhase('unavailable');
-      }
-    },
-    [router],
-  );
-
-  const tryAgain = () => {
-    locked.current = false;
-    setPhase('idle');
+  const selectMode = (next: ScanMode) => {
+    if (next === mode) return;
+    barcode.reset();
+    photo.reset();
+    // Barcode and photo share one live preview. Only type lets it go.
+    if (next === 'type') setCameraReady(false);
+    setChosen(next);
   };
 
-  const paste = () => router.push('/paste');
+  const typeInstead = () => selectMode('type');
 
-  if (!permission) {
-    return (
-      <View style={s.screen}>
-        <Banner />
-        <ScrollView contentContainerStyle={s.content}>
-          <Hero mood="good">Getting the camera ready…</Hero>
+  let panel;
+  if (mode === 'type') {
+    panel = (
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+          <TypePanel text={typed} onChangeText={setTyped} />
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     );
-  }
+  } else if (!permission) {
+    panel = (
+      <ScrollView contentContainerStyle={s.content}>
+        <Hero mood="good">Getting the camera ready…</Hero>
+      </ScrollView>
+    );
+  } else if (!permission.granted) {
+    panel = (
+      <ScrollView contentContainerStyle={s.content}>
+        <Hero mood="worried">{BLOCKED_TEXT[mode]}</Hero>
+        <Card>
+          <Text style={s.title}>Camera access is off</Text>
+          <Text style={s.sub}>
+            Nemo-Knows only uses the camera to read barcodes and ingredient lists. Type or paste the
+            ingredients and I’ll check them just the same.
+          </Text>
+          <PrimaryButton label="Type instead" onPress={typeInstead} />
+          <View style={s.gap} />
+          {permission.canAskAgain ? (
+            <ChipButton label="Allow camera" onPress={() => void requestPermission()} />
+          ) : (
+            <ChipButton label="Open settings" onPress={() => void Linking.openSettings()} />
+          )}
+        </Card>
+      </ScrollView>
+    );
+  } else {
+    panel = (
+      <View style={s.panel}>
+        <View style={s.camera} accessible accessibilityLabel={CAMERA_LABEL[mode]}>
+          {/* Only one camera preview may be live at a time, so it's unmounted whenever another screen is on top. */}
+          {focused && (
+            <CameraView
+              ref={camera}
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              barcodeScannerSettings={mode === 'barcode' ? SCANNER_SETTINGS : undefined}
+              onBarcodeScanned={
+                mode === 'barcode' && barcode.phase === 'idle' ? barcode.onScanned : undefined
+              }
+              onCameraReady={() => setCameraReady(true)}
+            />
+          )}
+          <FadeIn key={mode} style={s.frameLayer}>
+            <View pointerEvents="none" style={[s.frame, mode === 'barcode' ? s.barcodeFrame : s.labelFrame]} />
+          </FadeIn>
+        </View>
 
-  if (!permission.granted) {
-    return (
-      <View style={s.screen}>
-        <Banner />
-        <ScrollView contentContainerStyle={s.content}>
-          <Hero mood="worried">I can’t scan barcodes without the camera, but you can still paste a list.</Hero>
-          <Card>
-            <Text style={s.title}>Camera access is off</Text>
-            <Text style={s.sub}>
-              Nemo-Knows only uses the camera to read barcodes and ingredient lists. Type or paste the
-              ingredients and I’ll check them just the same.
-            </Text>
-            <PrimaryButton label="Type or paste ingredients" onPress={paste} />
-            <View style={s.gap} />
-            {permission.canAskAgain ? (
-              <ChipButton label="Allow camera" onPress={() => void requestPermission()} />
+        <FadeIn key={`actions-${mode}`} style={s.actions}>
+          {mode === 'barcode' ? (
+            barcode.phase === 'unavailable' ? (
+              <Card>
+                <Text style={s.title}>I couldn’t look that one up</Text>
+                <Text style={s.sub}>
+                  Check your connection and try scanning again, or type the ingredients.
+                </Text>
+                <PrimaryButton label="Try again" onPress={barcode.reset} />
+                <View style={s.gap} />
+                <ChipButton label="Type instead" onPress={typeInstead} />
+              </Card>
             ) : (
-              <ChipButton label="Open settings" onPress={() => void Linking.openSettings()} />
-            )}
-          </Card>
-        </ScrollView>
+              <Text style={s.status} accessibilityLiveRegion="polite">
+                {barcode.phase === 'looking'
+                  ? 'Looking it up…'
+                  : 'Hold a barcode inside the frame. I’ll scan it by myself.'}
+              </Text>
+            )
+          ) : photo.problem ? (
+            <>
+              <View accessibilityLiveRegion="polite">
+                <Hero mood="worried">{PHOTO_PROBLEM_TEXT[photo.problem]}</Hero>
+              </View>
+              {photo.problem === 'unsupported' ? (
+                <PrimaryButton label="Type instead" onPress={typeInstead} />
+              ) : (
+                <>
+                  <PrimaryButton label="Try another photo" onPress={photo.reset} />
+                  <View style={s.gap} />
+                  <ChipButton label="Type instead" onPress={typeInstead} />
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <Text style={s.status} accessibilityLiveRegion="polite">
+                {photo.phase === 'reading'
+                  ? 'Reading the label…'
+                  : photo.phase === 'cleaning'
+                    ? 'Tidying up the ingredient list…'
+                    : 'The photo is read on your phone and deleted straight after.'}
+              </Text>
+              <PrimaryButton
+                label="Take photo"
+                onPress={() => void photo.capture()}
+                disabled={busy || !cameraReady}
+              />
+            </>
+          )}
+        </FadeIn>
       </View>
     );
   }
@@ -129,53 +214,27 @@ export default function ScanScreen() {
   return (
     <View style={s.screen}>
       <Banner />
-      <ScrollView contentContainerStyle={s.content}>
-        <Hero mood="good">Hi! Point me at a barcode and I’ll tell you what’s heading down the drain.</Hero>
-
-        <View
-          style={s.camera}
-          accessible
-          accessibilityLabel="Camera view. Point it at a product barcode.">
-          {/* Only one camera preview may be live at a time, so it's unmounted whenever another screen is on top. */}
-          {focused && (
-            <CameraView
-              style={StyleSheet.absoluteFill}
-              facing="back"
-              barcodeScannerSettings={SCANNER_SETTINGS}
-              onBarcodeScanned={phase === 'idle' ? onScanned : undefined}
-            />
-          )}
-          <View pointerEvents="none" style={s.frame} />
-        </View>
-
-        {phase === 'unavailable' ? (
-          <Card>
-            <Text style={s.title}>I couldn’t look that one up</Text>
-            <Text style={s.sub}>Check your connection and try scanning again, or paste the ingredients.</Text>
-            <PrimaryButton label="Try again" onPress={tryAgain} />
-          </Card>
-        ) : (
-          <Text style={s.status} accessibilityLiveRegion="polite">
-            {phase === 'looking' ? 'Looking it up…' : 'Hold a barcode inside the frame. I’ll scan it by myself.'}
-          </Text>
-        )}
-
-        <ChipButton label="Photo of ingredients" onPress={() => router.push('/label-photo')} />
-        <View style={s.gap} />
-        <PrimaryButton label="Type or paste ingredients" onPress={paste} />
-      </ScrollView>
+      <View style={s.switchWrap}>
+        <ModeSwitch mode={mode} onChange={selectMode} disabled={busy} />
+      </View>
+      {panel}
     </View>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
+  switchWrap: { paddingHorizontal: 16, paddingTop: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
   content: { padding: 16, paddingBottom: 32, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  // Fills what the switch and the actions leave, so the action stays in thumb reach on any phone.
+  panel: { flex: 1, padding: 16, maxWidth: 560, width: '100%', alignSelf: 'center' },
   title: { color: colors.ink, fontSize: 18, fontWeight: '800', marginBottom: 4 },
   sub: { color: colors.mute, fontSize: 14, lineHeight: 20, marginBottom: 14 },
   gap: { height: 12 },
   camera: {
-    height: 260,
+    flex: 1,
+    minHeight: 160,
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: colors.ink,
@@ -184,12 +243,18 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  frame: {
-    width: '78%',
-    height: '52%',
-    borderRadius: 16,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
+  frameLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  status: { color: colors.mute, fontSize: 14, textAlign: 'center', marginVertical: 14 },
+  frame: { borderRadius: 16, borderWidth: 3, borderColor: '#FFFFFF' },
+  barcodeFrame: { width: '78%', height: '52%' },
+  labelFrame: { width: '86%', height: '78%' },
+  actions: { paddingTop: 4 },
+  status: { color: colors.mute, fontSize: 14, textAlign: 'center', marginVertical: 12 },
 });
