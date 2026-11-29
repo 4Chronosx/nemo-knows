@@ -4,13 +4,11 @@ import { toRulesRow } from './grounded.ts';
 const facts: FactSheet = {
   cosmeticFunctions: ['uv-absorber', 'uv-filter'],
   aquaticToxicity: { lowestMgPerL: 0.00139, medianMgPerL: 0.705, results: 34 },
+  seaGroups: ['coral', 'fish'],
   sources: ['PubChem', 'Open Beauty Facts (CosIng)', 'EPA ECOTOX'],
 };
 const rating = { concern: 'high' as const, reason: 'Lowest aquatic LC50/EC50 is 0.00139 mg/L.' };
-const answer = {
-  note: 'Very toxic to corals in lab tests, even at tiny amounts.',
-  sea_groups: ['coral', 'fish'],
-};
+const answer = { note: 'Very toxic to corals in lab tests, even at tiny amounts.' };
 
 const build = (overrides: Partial<Parameters<typeof toRulesRow>[0]> = {}) =>
   toRulesRow({ key: 'oxybenzone', name: 'Oxybenzone', facts, rating, answer, ...overrides });
@@ -62,9 +60,18 @@ describe('toRulesRow', () => {
     expect(result.ok && result.row.id).toMatch(/^rules-/);
   });
 
-  it('keeps known sea-life groups once each and drops invented ones', () => {
-    const result = build({ answer: { ...answer, sea_groups: ['coral', 'dragons', 'coral', 'fish'] } });
+  it('takes the sea-life groups from the facts, never from the model', () => {
+    const result = build({ answer: { ...answer, sea_groups: ['mammal', 'people', 'dragons'] } });
     expect(result.ok && result.row.sea_groups).toEqual(['coral', 'fish']);
+  });
+
+  it('gives no sea-life groups when the facts name none', () => {
+    const result = build({ facts: { ...facts, seaGroups: undefined } });
+    expect(result.ok && result.row.sea_groups).toEqual([]);
+  });
+
+  it('accepts an explanation that is only a note', () => {
+    expect(build({ answer: { note: 'Fine.' } }).ok).toBe(true);
   });
 
   it('trims a long note rather than rejecting it', () => {
@@ -91,11 +98,9 @@ describe('toRulesRow', () => {
   });
 
   it.each([
-    ['no note', { sea_groups: [] }],
-    ['an empty note', { note: '  ', sea_groups: [] }],
-    ['a note that is not text', { note: 42, sea_groups: [] }],
-    ['no sea_groups list', { note: 'ok' }],
-    ['sea_groups that is not a list', { note: 'ok', sea_groups: 'coral' }],
+    ['no note', {}],
+    ['an empty note', { note: '  ' }],
+    ['a note that is not text', { note: 42 }],
     ['an array', []],
     ['null', null],
     ['text', 'hello'],

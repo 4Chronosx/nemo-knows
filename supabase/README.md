@@ -55,6 +55,14 @@ sign-off.
 - Only exact values count. Results qualified with `>` or `<` are bounds, not measurements.
 - A **regulation-list match forces high**, even with no toxicity data.
 - With no usable data the ingredient gets the labelled model estimate.
+- **Sea-life tags are worked out from the data, never by the model.** Each organism in the
+  ECOTOX results is mapped by its taxonomy to one of the app's groups
+  (`functions/_shared/sea-groups.ts`): fish; coral = Anthozoa; algae = the algal phyla and
+  cyanobacteria; shellfish = molluscs; urchin = echinoderms and crustaceans, as the product
+  groups them; mammal = reptiles and mammals. A chemical gets a group when that group's own
+  median result is at or below 10 mg/L. A regulation adds the groups it protects (coral, for
+  the reef laws). `people` is never set from data. The model only writes the note, and is
+  told which groups the data names.
 - If a source failed while gathering facts, the result is returned but **not cached**, so an
   outage never leaves a lasting guess in the database.
 
@@ -122,6 +130,9 @@ Do not commit the downloads or the generated SQL.
 - **Seed ratings are never overridden.** Cached and seed rows are found first, so the rules
   only apply to ingredients the app did not already know. Existing cached estimates stay
   estimates until they are re-rated.
+- **Sea-life tags reflect the organisms tested in the lab,** which include freshwater species
+  (rainbow trout, water fleas, green algae). A "fish" tag means fish were affected in tests,
+  not necessarily marine fish.
 
 ## Live check (2026-11-29)
 
@@ -135,13 +146,16 @@ deployed. Eight lookups through an anonymous sign-in gave:
 - Xanthan gum: labelled estimate, since nothing could rate it.
 - A made-up name and a name containing instructions: "not an ingredient".
 
-Seen but not fixed:
+Seen, and what happened to it:
 
-- Sea-life tags came back empty for the rules-rated high ingredient, because the facts name no
-  species. The impact view will show nothing for such ingredients until this is decided.
+- Sea-life tags came back empty for the rules-rated high ingredient. **Fixed:** tags now come
+  from the data (see "Rating rules"). Re-checked live: 4-methylbenzylidene camphor carries
+  coral (from the regulation), formaldehyde carries algae, and benzalkonium chloride carries
+  fish, algae, shellfish and urchin.
+- Notes used terms such as "median toxicity threshold". **Fixed:** the prompt asks for plain
+  words and not to name sea life the data does not list.
 - Formaldehyde rates low because its median acute aquatic result is above 10 mg/L; that is the
   threshold working as written.
-- Notes sometimes use terms such as "median toxicity threshold".
 - The "a source failed, so don't cache" path is covered by unit tests but was not triggered live.
 
 Still to do: the project owner signs off on the thresholds, the median rule and the

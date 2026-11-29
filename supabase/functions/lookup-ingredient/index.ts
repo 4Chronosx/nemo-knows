@@ -41,6 +41,7 @@ interface ToxicityRow {
   lowest_mg_per_l: number;
   median_mg_per_l: number;
   results: number;
+  sea_groups: ToxicityRecord['seaGroups'];
 }
 
 Deno.serve(async (req) => {
@@ -106,6 +107,7 @@ Deno.serve(async (req) => {
           lowestMgPerL: row.lowest_mg_per_l,
           medianMgPerL: row.median_mg_per_l,
           results: row.results,
+          seaGroups: row.sea_groups ?? [],
         }),
       );
     },

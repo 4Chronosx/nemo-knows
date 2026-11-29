@@ -1,6 +1,8 @@
+import { SEA_GROUP_IDS } from './estimate.ts';
 import type { FactSheet } from './facts.ts';
 import { matchKey } from './match-key.ts';
 import { findRegulations, REGULATIONS, type RegulationEntry } from './regulations.ts';
+import type { SeaGroupId } from './sea-groups.ts';
 import type { PubchemChemical } from './sources/pubchem.ts';
 
 /** The names stored with each rating, so a rating can be traced to where its facts came from. */
@@ -27,6 +29,8 @@ export interface ToxicityRecord {
   lowestMgPerL: number;
   medianMgPerL: number;
   results: number;
+  /** The sea-life groups whose own median result is in the moderate range or worse. */
+  seaGroups: SeaGroupId[];
 }
 
 /**
@@ -126,5 +130,15 @@ export async function retrieveFacts(
     facts.regulations = hits;
     facts.sources.push(SOURCE_NAMES.regulations);
   }
+
+  // The sea life affected: what the chosen toxicity row is sensitive in, plus what a
+  // regulation protects. Worked out here from data, in the app's order, never by the model.
+  const named = new Set<SeaGroupId>([
+    ...(toxicityRow?.seaGroups ?? []),
+    ...hits.flatMap((hit) => hit.seaGroups ?? []),
+  ]);
+  const seaGroups = SEA_GROUP_IDS.filter((group) => named.has(group));
+  if (seaGroups.length > 0) facts.seaGroups = seaGroups;
+
   return { facts, failedSources };
 }
