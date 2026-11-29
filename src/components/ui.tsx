@@ -68,15 +68,60 @@ export function PrimaryButton({ label, onPress, disabled = false }: ButtonProps)
   );
 }
 
-export function ChipButton({ label, onPress, disabled = false }: ButtonProps) {
+export function ChipButton({
+  label,
+  onPress,
+  disabled = false,
+  selected,
+}: ButtonProps & {
+  /** For a choice among several chips: true for the current one. Leave unset for a plain button. */
+  selected?: boolean;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, ...(selected !== undefined && { selected }) }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [s.chip, pressed && s.pressed, disabled && s.disabled]}>
-      <Text style={s.chipText}>{label}</Text>
+      style={({ pressed }) => [
+        s.chip,
+        selected && s.chipSelected,
+        pressed && s.pressed,
+        disabled && s.disabled,
+      ]}>
+      <Text style={[s.chipText, selected && s.chipSelectedText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** One "what to look for" tip. */
+export function TipRow({ children }: { children: string }) {
+  return (
+    <View style={s.tip}>
+      <Text style={s.tipBullet}>•</Text>
+      <Text style={s.tipText}>{children}</Text>
+    </View>
+  );
+}
+
+/** Full-width button that shows or hides a section. */
+export function ExpanderButton({
+  label,
+  expanded,
+  onPress,
+}: {
+  label: string;
+  expanded: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      onPress={onPress}
+      style={({ pressed }) => [s.expander, pressed && s.pressed]}>
+      <Text style={s.expanderText}>{label}</Text>
+      <Text style={s.expanderText}>{expanded ? '▲' : '▼'}</Text>
     </Pressable>
   );
 }
@@ -264,7 +309,19 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: '700' },
-  pressed: { opacity: 0.8 },
+  chipSelected: { backgroundColor: colors.sea, borderColor: colors.sea },
+  chipSelectedText: { color: '#FFFFFF' },
+  tip: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  tipBullet: { color: colors.orangeEdge, fontSize: 15, lineHeight: 21, fontWeight: '800' },
+  tipText: { flex: 1, color: colors.ink, fontSize: 15, lineHeight: 21 },
+  expander: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: 4,
+  },
+  expanderText: { color: colors.sea, fontSize: 16, fontWeight: '800' },  pressed: { opacity: 0.8 },
   disabled: { opacity: 0.45 },
   link: { color: colors.sea, textDecorationLine: 'underline' },
   ring: {

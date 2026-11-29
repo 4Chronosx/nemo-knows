@@ -1,28 +1,46 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   Attribution,
   Card,
+  ChipButton,
   Disclaimer,
+  ExpanderButton,
   Hero,
   IngredientRow,
   PendingRow,
   type PendingStatus,
   PrimaryButton,
   ScoreRing,
+  TipRow,
 } from '@/components/ui';
 import { analyzeLabel } from '@/domain/analyze';
+import { featuredIngredients, filterByKind, type KindFilter } from '@/domain/featured';
+import { guidanceFor } from '@/domain/guidance';
 import { lookupKey } from '@/domain/lookup-key';
 import type { Tier } from '@/domain/types';
 import { useResolvedIngredients } from '@/hooks/useResolvedIngredients';
 import { colors } from '@/theme/colors';
 
+/** What the mascot says. The mascot's mood follows the same tier. */
 const SAY: Record<Tier, string> = {
   good: 'Fin-tastic! This one looks gentle on the reef.',
   worried: 'Hmm… a few of these ingredients make me nervous.',
   upset: 'Oh no! The corals and fish won’t like this one.',
+};
+
+const FILTERS: { value: KindFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+];
+
+const EMPTY_FILTER: Record<KindFilter, string> = {
+  all: 'No ingredients to show.',
+  active: 'This label has no active ingredients that I know.',
+  inactive: 'This label has no inactive ingredients that I know.',
 };
 
 export default function ResultScreen() {
@@ -33,6 +51,8 @@ export default function ResultScreen() {
     /** 'barcode' when the name and ingredients came from Open Beauty Facts. */
     source?: string;
   }>();
+  const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState<KindFilter>('all');
   // What the phone already knows: shown immediately, no network involved.
   const local = useMemo(() => analyzeLabel(text ?? '', name), [text, name]);
   // Unknown names are looked up in the background and re-scored as each one lands.
@@ -50,6 +70,10 @@ export default function ResultScreen() {
   }, [local.unknown, resolved, statuses]);
   const checking = pending.some((item) => item.status === 'checking');
 
+  const featured = useMemo(() => featuredIngredients(analysis.rated), [analysis.rated]);
+  const tips = useMemo(() => guidanceFor(analysis.rated), [analysis.rated]);
+  const listed = useMemo(() => filterByKind(analysis.rated, filter), [analysis.rated, filter]);
+
   if (analysis.isEmpty) {
     return (
       <View style={s.screen}>
@@ -62,6 +86,9 @@ export default function ResultScreen() {
   }
 
   const { counts, tier, rated, coverage } = analysis;
+  const hasRated = rated.length > 0;
+  // "Nothing is of concern" is only true once every ingredient has been rated.
+  const allRated = pending.length === 0;
   return (
     <View style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
@@ -92,16 +119,81 @@ export default function ResultScreen() {
           </View>
         </Card>
 
-        <Card>
-          <Text style={s.title}>What’s inside?</Text>
-          <Text style={s.sub}>Each ingredient and what it’s for.</Text>
-          {rated.map((item) => (
-            <IngredientRow key={item.ingredient.id} item={item} />
-          ))}
-          {pending.map((item) => (
-            <PendingRow key={item.name} name={item.name} status={item.status} />
-          ))}
-        </Card>
+        {hasRated && (
+          <Card>
+            <Text style={s.title}>What to look for</Text>
+            {checking ? (
+              <Text style={s.sub}>I’ll have tips once I’ve checked everything.</Text>
+            ) : featured.mode === 'none' && !allRated ? (
+              <Text style={s.sub}>
+                I couldn’t check every ingredient, so I can’t say there’s nothing to worry about.
+              </Text>
+            ) : (
+              tips.map((tip) => <TipRow key={tip}>{tip}</TipRow>)
+            )}
+          </Card>
+        )}
+
+        {featured.mode !== 'none' && (
+          <Card>
+            <Text style={s.title}>
+              {featured.mode === 'concern' ? 'Of most concern' : 'Worth a look'}
+            </Text>
+            <Text style={s.sub}>
+              {featured.mode === 'concern'
+                ? 'These matter most for sea life.'
+                : 'Nothing is high concern, but these are worth knowing about.'}
+            </Text>
+            {featured.items.map((item) => (
+              <IngredientRow key={item.ingredient.id} item={item} />
+            ))}
+          </Card>
+        )}
+
+        {hasRated && featured.mode === 'none' && allRated && (
+          <Card>
+            <Text style={s.title}>No ingredients of concern</Text>
+            <Text style={s.sub}>Everything I recognised on this label looks low concern.</Text>
+          </Card>
+        )}
+
+        {pending.length > 0 && (
+          <Card>
+            <Text style={s.title}>Not rated yet</Text>
+            {pending.map((item) => (
+              <PendingRow key={item.name} name={item.name} status={item.status} />
+            ))}
+          </Card>
+        )}
+
+        {hasRated && (
+          <Card>
+            <ExpanderButton
+              label={showAll ? 'Hide all ingredients' : `Show all ingredients (${rated.length})`}
+              expanded={showAll}
+              onPress={() => setShowAll((open) => !open)}
+            />
+            {showAll && (
+              <>
+                <View style={s.filters}>
+                  {FILTERS.map(({ value, label }) => (
+                    <ChipButton
+                      key={value}
+                      label={label}
+                      selected={filter === value}
+                      onPress={() => setFilter(value)}
+                    />
+                  ))}
+                </View>
+                {listed.length === 0 ? (
+                  <Text style={s.sub}>{EMPTY_FILTER[filter]}</Text>
+                ) : (
+                  listed.map((item) => <IngredientRow key={item.ingredient.id} item={item} />)
+                )}
+              </>
+            )}
+          </Card>
+        )}
 
         <Disclaimer />
         {source === 'barcode' && <Attribution />}
@@ -120,4 +212,5 @@ const s = StyleSheet.create({
   counts: { color: colors.mute, fontSize: 13, marginTop: 2 },
   title: { color: colors.ink, fontSize: 18, fontWeight: '800' },
   sub: { color: colors.mute, fontSize: 14, marginBottom: 8 },
+  filters: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginVertical: 10 },
 });
