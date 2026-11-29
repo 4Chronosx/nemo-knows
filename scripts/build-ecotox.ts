@@ -1,5 +1,8 @@
 import { formatCas } from '../supabase/functions/_shared/cas.ts';
-import { str } from './sql-literals.ts';
+import { SEA_GROUP_IDS } from '../supabase/functions/_shared/estimate.ts';
+import { MODERATE_UP_TO_MG_PER_L } from '../supabase/functions/_shared/rating-rules.ts';
+import { type SeaGroupId, seaGroupOf } from '../supabase/functions/_shared/sea-groups.ts';
+import { arr, str } from './sql-literals.ts';
 
 /** The ECOTOX CSV columns this script reads. */
 export const ECOTOX_COLUMNS = [
@@ -9,6 +12,11 @@ export const ECOTOX_COLUMNS = [
   'CONC1_MEAN_STD',
   'CONC1_MEAN_STD_OP',
   'CONC1_UNITS_STD',
+  'KINGDOM',
+  'PHYLUM_DIVISION',
+  'SUBPHYLUM_DIV',
+  'SUPERCLASS',
+  'CLASS',
 ] as const;
 
 /** One row of public.aquatic_toxicity: the acute aquatic results for one chemical. */
@@ -22,6 +30,11 @@ export interface ToxicityRow {
   medianMgPerL: number;
   /** How many results the two numbers above come from. */
   results: number;
+  /**
+   * The sea-life groups this chemical affects: those whose own median result is at or
+   * below the moderate bound of the rating rule (10 mg/L). In the app's group order.
+   */
+  seaGroups: SeaGroupId[];
 }
 
 // ECOTOX stores CAS numbers as bare digits ("131577"); formatCas hyphenates them and
@@ -48,7 +61,10 @@ export interface ToxicityAggregator {
 }
 
 export function createToxicityAggregator(): ToxicityAggregator {
-  const chemicals = new Map<string, { name: string; values: number[] }>();
+  const chemicals = new Map<
+    string,
+    { name: string; values: number[]; byGroup: Map<SeaGroupId, number[]> }
+  >();
 
   return {
     add(record) {
@@ -61,16 +77,28 @@ export function createToxicityAggregator(): ToxicityAggregator {
       const cas = formatCas(record.TEST_CAS ?? '');
       if (!cas) return;
 
-      const chemical = chemicals.get(cas) ?? { name: '', values: [] };
+      const chemical = chemicals.get(cas) ?? {
+        name: '',
+        values: [] as number[],
+        byGroup: new Map<SeaGroupId, number[]>(),
+      };
       if (!chemical.name) chemical.name = (record.CHEM_PRIMARY_NAME ?? '').trim();
       chemical.values.push(value);
+      const group = seaGroupOf({
+        kingdom: record.KINGDOM ?? '',
+        phylum: record.PHYLUM_DIVISION ?? '',
+        subphylum: record.SUBPHYLUM_DIV ?? '',
+        superclass: record.SUPERCLASS ?? '',
+        class: record.CLASS ?? '',
+      });
+      if (group) chemical.byGroup.set(group, [...(chemical.byGroup.get(group) ?? []), value]);
       chemicals.set(cas, chemical);
     },
 
     rows() {
       return [...chemicals.entries()]
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([cas, { name, values }]) => {
+        .map(([cas, { name, values, byGroup }]) => {
           const sorted = [...values].sort((a, b) => a - b);
           return {
             cas,
@@ -78,6 +106,10 @@ export function createToxicityAggregator(): ToxicityAggregator {
             lowestMgPerL: sorted[0],
             medianMgPerL: median(sorted),
             results: sorted.length,
+            seaGroups: SEA_GROUP_IDS.filter((group) => {
+              const groupValues = byGroup.get(group);
+              return groupValues !== undefined && median([...groupValues].sort((a, b) => a - b)) <= MODERATE_UP_TO_MG_PER_L;
+            }),
           };
         });
     },
@@ -111,14 +143,15 @@ export function buildToxicitySql(rows: readonly ToxicityRow[], batchSize = 500):
           num(row.lowestMgPerL, row.cas),
           num(row.medianMgPerL, row.cas),
           num(row.results, row.cas),
+          arr(row.seaGroups),
         ].join(', ')})`,
     );
     statements.push(
       [
-        'insert into public.aquatic_toxicity (cas, name, lowest_mg_per_l, median_mg_per_l, results)',
+        'insert into public.aquatic_toxicity (cas, name, lowest_mg_per_l, median_mg_per_l, results, sea_groups)',
         'values',
         values.join(',\n'),
-        'on conflict (cas) do update set name = excluded.name, lowest_mg_per_l = excluded.lowest_mg_per_l, median_mg_per_l = excluded.median_mg_per_l, results = excluded.results;',
+        'on conflict (cas) do update set name = excluded.name, lowest_mg_per_l = excluded.lowest_mg_per_l, median_mg_per_l = excluded.median_mg_per_l, results = excluded.results, sea_groups = excluded.sea_groups;',
       ].join('\n'),
     );
   }

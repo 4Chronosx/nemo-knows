@@ -29,6 +29,7 @@ export function toToxicityDbRow(row: ToxicityRow) {
     lowest_mg_per_l: row.lowestMgPerL,
     median_mg_per_l: row.medianMgPerL,
     results: row.results,
+    sea_groups: row.seaGroups,
   };
 }
 

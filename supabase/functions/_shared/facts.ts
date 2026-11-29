@@ -1,9 +1,13 @@
+import type { SeaGroupId } from './sea-groups.ts';
+
 /** A regulation-list entry that applies to an ingredient. */
 export interface RegulationHit {
   /** Where the restriction applies, e.g. "Hawaii". */
   region: string;
   /** What is restricted, in plain words. */
   summary: string;
+  /** The sea life the restriction is meant to protect. */
+  seaGroups?: SeaGroupId[];
 }
 
 /**
@@ -28,5 +32,11 @@ export interface FactSheet {
     group?: string;
   };
   regulations?: RegulationHit[];
+  /**
+   * The sea-life groups the ingredient is known to affect: the groups its toxicity results
+   * are sensitive in, plus the groups a regulation protects. Set by code from data, never
+   * by the model.
+   */
+  seaGroups?: SeaGroupId[];
   sources: string[];
 }

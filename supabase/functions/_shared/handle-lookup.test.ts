@@ -200,6 +200,16 @@ describe('handleLookup', () => {
       );
     });
 
+    it('stores the sea-life groups the data names, not the ones the model suggests', async () => {
+      const d = deps({
+        ...withFacts({ ...ratedFacts, seaGroups: ['coral', 'fish'] }),
+        explain: jest.fn(async () => ({ ...explanation, sea_groups: ['mammal', 'people'] })),
+      });
+      const result = await handleLookup({ name: 'Niacinamide' }, d);
+      expect(d.save).toHaveBeenCalledWith(expect.objectContaining({ sea_groups: ['coral', 'fish'] }));
+      expect(result.body).toMatchObject({ ingredient: { seaGroups: ['coral', 'fish'] } });
+    });
+
     it('forces high on a regulation match even when the toxicity data says low', async () => {
       const facts: FactSheet = {
         ...ratedFacts,

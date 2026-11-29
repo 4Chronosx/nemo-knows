@@ -20,6 +20,7 @@ const toxicity = (overrides: Partial<ToxicityRecord> = {}): ToxicityRecord => ({
   lowestMgPerL: 0.00139,
   medianMgPerL: 0.705,
   results: 34,
+  seaGroups: ['coral', 'fish'],
   ...overrides,
 });
 
@@ -60,6 +61,47 @@ describe('retrieveFacts', () => {
     ]);
   });
 
+  describe('sea-life groups', () => {
+    const regulated = (seaGroups: RegulationEntry['seaGroups']): RegulationEntry[] => [
+      { names: ['x'], region: 'Testland', summary: 'Banned.', source: 'https://example.org', seaGroups },
+    ];
+
+    it('combines the groups its toxicity results are sensitive in with the groups a regulation protects', async () => {
+      const d = deps({ findToxicity: jest.fn(async () => [toxicity({ seaGroups: ['algae', 'fish'] })]) });
+      const { facts } = await retrieveFacts('x', d, regulated(['coral']));
+      expect(facts.seaGroups).toEqual(['coral', 'fish', 'algae']);
+    });
+
+    it('lists each group once, in the app’s order', async () => {
+      const d = deps({ findToxicity: jest.fn(async () => [toxicity({ seaGroups: ['fish', 'coral'] })]) });
+      const { facts } = await retrieveFacts('x', d, regulated(['coral']));
+      expect(facts.seaGroups).toEqual(['coral', 'fish']);
+    });
+
+    it('takes the groups from a regulation alone when there is no toxicity data', async () => {
+      const d = deps({ findToxicity: jest.fn(async () => []) });
+      const { facts } = await retrieveFacts('x', d, regulated(['coral']));
+      expect(facts.seaGroups).toEqual(['coral']);
+    });
+
+    it('uses the groups of the toxicity row it chose, not of every row', async () => {
+      const d = deps({
+        findToxicity: jest.fn(async () => [
+          toxicity({ cas: '111-11-1', results: 3, seaGroups: ['coral'] }),
+          toxicity({ cas: '222-22-2', results: 40, seaGroups: ['algae'] }),
+        ]),
+      });
+      const { facts } = await retrieveFacts('x', d, noRegulations);
+      expect(facts.seaGroups).toEqual(['algae']);
+    });
+
+    it('leaves the field out when no source names a group', async () => {
+      const d = deps({ findToxicity: jest.fn(async () => [toxicity({ seaGroups: [] })]) });
+      const { facts } = await retrieveFacts('x', d, noRegulations);
+      expect(facts).not.toHaveProperty('seaGroups');
+    });
+  });
+
   it('looks toxicity up by the CAS numbers PubChem found and functions by name and CAS', async () => {
     const d = deps();
     await retrieveFacts('Benzophenone-3', d);
@@ -89,13 +131,21 @@ describe('retrieveFacts', () => {
     // The label says "label alias"; PubChem links that to CAS 131-57-7; the function table
     // knows that CAS number under its INCI name "Rare Name", which is what the list names.
     const list: RegulationEntry[] = [
-      { names: ['Rare Name'], region: 'Testland', summary: 'Banned.', source: 'https://example.org' },
+      {
+        names: ['Rare Name'],
+        region: 'Testland',
+        summary: 'Banned.',
+        source: 'https://example.org',
+        seaGroups: ['coral'],
+      },
     ];
     const d = deps({
       findFunctions: jest.fn(async () => [{ ...oxybenzoneFunctions, names: ['rare name'] }]),
     });
     const { facts } = await retrieveFacts('label alias', d, list);
-    expect(facts.regulations).toEqual([{ region: 'Testland', summary: 'Banned.' }]);
+    expect(facts.regulations).toEqual([
+      { region: 'Testland', summary: 'Banned.', seaGroups: ['coral'] },
+    ]);
   });
 
   describe('when a source fails', () => {

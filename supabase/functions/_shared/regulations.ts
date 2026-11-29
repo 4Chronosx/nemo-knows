@@ -1,5 +1,6 @@
 import type { RegulationHit } from './facts.ts';
 import { matchKey } from './match-key.ts';
+import type { SeaGroupId } from './sea-groups.ts';
 
 /** One restriction on one ingredient in one place, with where it came from. */
 export interface RegulationEntry {
@@ -11,6 +12,8 @@ export interface RegulationEntry {
   summary: string;
   /** URL of the law or report this entry was written from. */
   source: string;
+  /** The sea life the restriction is meant to protect, as that source describes it. */
+  seaGroups: SeaGroupId[];
 }
 
 const OXYBENZONE = ['oxybenzone', 'benzophenone-3'];
@@ -29,18 +32,24 @@ const hawaii = (names: string[]): RegulationEntry => ({
   region: 'Hawaii',
   summary: 'Selling sunscreen containing it without a prescription is banned (Act 104, from 2021).',
   source: HAWAII,
+  // Act 104 is a reef law: it is aimed at coral bleaching and reef damage.
+  seaGroups: ['coral'],
 });
 const palau = (names: string[]): RegulationEntry => ({
   names,
   region: 'Palau',
   summary: 'Sunscreen containing it is banned (Responsible Tourism Education Act, from 2020).',
   source: PALAU,
+  // Reported as a ban on "reef-toxic" sunscreens.
+  seaGroups: ['coral'],
 });
 const thailand = (names: string[]): RegulationEntry => ({
   names,
   region: 'Thailand',
   summary: 'Sunscreen containing it is banned in marine national parks (from 2021).',
   source: THAILAND,
+  // Reported as a ban on "coral-damaging" sunscreens in marine parks.
+  seaGroups: ['coral'],
 });
 
 /**
@@ -80,5 +89,5 @@ export function findRegulations(
   const wanted = new Set(names.map(matchKey).filter(Boolean));
   return entries
     .filter((entry) => entry.names.some((name) => wanted.has(matchKey(name))))
-    .map(({ region, summary }) => ({ region, summary }));
+    .map(({ region, summary, seaGroups }) => ({ region, summary, seaGroups }));
 }

@@ -25,8 +25,22 @@ describe('chunk', () => {
 describe('toToxicityDbRow', () => {
   it('maps a summary row onto the table’s column names', () => {
     expect(
-      toToxicityDbRow({ cas: '131-57-7', name: 'X', lowestMgPerL: 0.5, medianMgPerL: 2, results: 3 }),
-    ).toEqual({ cas: '131-57-7', name: 'X', lowest_mg_per_l: 0.5, median_mg_per_l: 2, results: 3 });
+      toToxicityDbRow({
+        cas: '131-57-7',
+        name: 'X',
+        lowestMgPerL: 0.5,
+        medianMgPerL: 2,
+        results: 3,
+        seaGroups: ['coral'],
+      }),
+    ).toEqual({
+      cas: '131-57-7',
+      name: 'X',
+      lowest_mg_per_l: 0.5,
+      median_mg_per_l: 2,
+      results: 3,
+      sea_groups: ['coral'],
+    });
   });
 });
 

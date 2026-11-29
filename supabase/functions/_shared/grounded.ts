@@ -5,7 +5,6 @@ import {
   MAX_NAME,
   MAX_NOTE,
   MAX_PURPOSE,
-  SEA_GROUP_IDS,
 } from './estimate.ts';
 import type { FactSheet } from './facts.ts';
 import { describeFunctions } from './functions.ts';
@@ -13,11 +12,11 @@ import { describeFunctions } from './functions.ts';
 export type GroundedResult = { ok: true; row: IngredientRow } | { ok: false; reason: 'invalid' };
 
 /**
- * Builds the row to cache for an ingredient rated by rules. Only the note and the
- * sea-life groups come from the model, and its answer is untrusted: it is checked, text
- * is length-limited, and everything else (concern, kind, purpose, sources, origin, id)
- * is set here from the rating and the facts, never taken from the model, so a rules
- * rating can't be changed by the explanation that goes with it.
+ * Builds the row to cache for an ingredient rated by rules. Only the note comes from the
+ * model, and its answer is untrusted: it is checked and the text is length-limited.
+ * Everything else (concern, kind, purpose, sea-life groups, sources, origin, id) is set
+ * here from the rating and the facts, never taken from the model, so a rules rating
+ * can't be changed by the explanation that goes with it.
  */
 export function toRulesRow(input: {
   key: string;
@@ -33,10 +32,9 @@ export function toRulesRow(input: {
   const reply = answer as Record<string, unknown>;
 
   const note = clamp(reply.note, MAX_NOTE);
-  const claimedGroups: unknown = reply.sea_groups;
   const id = cacheId('rules', key);
   // A rules rating has to say where it came from, so facts with no source can't make one.
-  if (!note || !id || !Array.isArray(claimedGroups) || facts.sources.length === 0) {
+  if (!note || !id || facts.sources.length === 0) {
     return { ok: false, reason: 'invalid' };
   }
 
@@ -53,7 +51,8 @@ export function toRulesRow(input: {
       kind,
       purpose: clamp(purpose, MAX_PURPOSE),
       concern: rating.concern,
-      sea_groups: SEA_GROUP_IDS.filter((group) => claimedGroups.includes(group)),
+      // Worked out from the data (toxicity results and regulations), never by the model.
+      sea_groups: [...(facts.seaGroups ?? [])],
       note,
       sources: [...facts.sources],
       rating_origin: 'rules',

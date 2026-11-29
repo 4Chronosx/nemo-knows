@@ -5,13 +5,14 @@ const entry = (overrides: Partial<RegulationEntry> = {}): RegulationEntry => ({
   region: 'Testland',
   summary: 'Sunscreens containing it are banned.',
   source: 'https://example.org/law',
+  seaGroups: ['coral'],
   ...overrides,
 });
 
 describe('findRegulations', () => {
   it('returns the region and summary when a name is on the list', () => {
     expect(findRegulations(['oxybenzone'], [entry()])).toEqual([
-      { region: 'Testland', summary: 'Sunscreens containing it are banned.' },
+      { region: 'Testland', summary: 'Sunscreens containing it are banned.', seaGroups: ['coral'] },
     ]);
   });
 
@@ -69,6 +70,16 @@ describe('REGULATIONS', () => {
   it('knows common alternative names for the same ingredients', () => {
     expect(regionsFor('benzophenone-3')).toContain('Hawaii');
     expect(regionsFor('ethylhexyl methoxycinnamate')).toContain('Hawaii');
+  });
+
+  it('says which sea life the restrictions protect: the reef laws name coral', () => {
+    const hits = findRegulations(['oxybenzone'], REGULATIONS);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const hit of hits) expect(hit.seaGroups).toContain('coral');
+  });
+
+  it('lists the protected groups on every entry', () => {
+    for (const item of REGULATIONS) expect(item.seaGroups.length).toBeGreaterThan(0);
   });
 
   it('does not list ingredients that are not restricted', () => {

@@ -60,6 +60,7 @@ describe('buildExplainRequest', () => {
     cosmeticFunctions: ['uv-absorber', 'uv-filter'],
     aquaticToxicity: { lowestMgPerL: 0.00139, medianMgPerL: 0.705, results: 34 },
     regulations: [{ region: 'Hawaii', summary: 'Sale without a prescription is banned.' }],
+    seaGroups: ['coral', 'fish'],
     sources: ['PubChem', 'EPA ECOTOX'],
   };
   const rating = { concern: 'high' as const, reason: 'Restricted by regulation: Hawaii.' };
@@ -70,24 +71,26 @@ describe('buildExplainRequest', () => {
     expect(body.response_format).toMatchObject({ type: 'json_schema', json_schema: { strict: true } });
   });
 
-  it('lets the model write only the note and the sea-life groups, never the rating', () => {
+  it('lets the model write only the note: not the rating, and not the sea-life groups', () => {
     const { schema } = buildExplainRequest('x', facts, rating).response_format.json_schema;
-    expect(Object.keys(schema.properties).sort()).toEqual(['note', 'sea_groups']);
-    expect([...schema.required].sort()).toEqual(['note', 'sea_groups']);
+    expect(Object.keys(schema.properties)).toEqual(['note']);
+    expect([...schema.required]).toEqual(['note']);
     expect(schema.additionalProperties).toBe(false);
   });
 
-  it('only offers sea-life groups the app knows about', () => {
-    const { schema } = buildExplainRequest('x', facts, rating).response_format.json_schema;
-    expect(schema.properties.sea_groups.items.enum).toEqual([
-      'coral',
-      'fish',
-      'algae',
-      'shellfish',
-      'urchin',
-      'mammal',
-      'people',
-    ]);
+  it('tells the model which sea-life groups the data says are affected, so the note can name them', () => {
+    const [, user] = buildExplainRequest('Oxybenzone', facts, rating).messages;
+    expect(user.content).toContain('"seaGroups":["coral","fish"]');
+  });
+
+  it('tells the model not to name particular sea life when the facts name none, so the note matches the tags', () => {
+    const [system] = buildExplainRequest('x', facts, rating).messages;
+    expect(system.content).toMatch(/not given.*do not name any particular sea life/is);
+  });
+
+  it('tells the model to avoid technical terms', () => {
+    const [system] = buildExplainRequest('x', facts, rating).messages;
+    expect(system.content).toMatch(/avoid technical terms/i);
   });
 
   it('hands the model the retrieved facts and the rating that was already decided', () => {
@@ -103,6 +106,7 @@ describe('buildExplainRequest', () => {
     expect(user.content).not.toContain('aquaticToxicity');
     expect(user.content).not.toContain('regulations');
     expect(user.content).not.toContain('cosmeticFunctions');
+    expect(user.content).not.toContain('seaGroups');
   });
 
   it('passes the label text as quoted data and tells the model to ignore instructions in it', () => {
