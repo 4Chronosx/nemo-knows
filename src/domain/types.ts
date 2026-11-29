@@ -40,18 +40,12 @@ export interface ParsedIngredient {
 export interface RatedIngredient {
   ingredient: Ingredient;
   kind: IngredientKind;
+  /** 0-based place on the label. Unrecognised names still take up a place. */
+  position: number;
   percent?: number;
 }
 
 export type Tier = 'good' | 'worried' | 'upset';
-
-export interface ScoreResult {
-  /** 0-100, or null when no ingredient was recognised. */
-  score: number | null;
-  tier: Tier | null;
-  verdict: string;
-  counts: Record<Concern, number>;
-}
 
 /** How much of the label the score is based on. */
 export interface Coverage {
@@ -61,9 +55,17 @@ export interface Coverage {
   estimated: number;
 }
 
+export interface ScoreResult {
+  /** 0-100, or null when no ingredient was recognised. */
+  score: number | null;
+  tier: Tier | null;
+  verdict: string;
+  counts: Record<Concern, number>;
+  coverage: Coverage;
+}
+
 export interface Analysis extends ScoreResult {
   productName?: string;
-  coverage: Coverage;
   /** Recognised ingredients, most concerning first. */
   rated: RatedIngredient[];
   /** Names that did not match anything in the database. */

@@ -25,20 +25,21 @@ export function analyzeLabel(
   const unknown: string[] = [];
   const seen = new Set<string>();
 
-  for (const item of parsed) {
+  parsed.forEach((item, position) => {
     const ingredient = matchIngredient(item.name) ?? resolved?.get(lookupKey(item.name));
     if (!ingredient) {
       unknown.push(item.name);
-      continue;
+      return;
     }
-    if (seen.has(ingredient.id)) continue; // two names for one ingredient count once
+    if (seen.has(ingredient.id)) return; // two names for one ingredient count once
     seen.add(ingredient.id);
     found.push({
       ingredient,
       kind: item.kind ?? ingredient.kind,
+      position, // label place, so the scorer can weigh early ingredients more
       ...(item.percent !== undefined && { percent: item.percent }),
     });
-  }
+  });
 
   // Most concerning first; the index keeps label order within a level on every engine.
   const rated = found
@@ -52,14 +53,9 @@ export function analyzeLabel(
 
   return {
     productName,
-    coverage: {
-      rated: rated.length,
-      total: rated.length + unknown.length,
-      estimated: rated.filter((entry) => entry.ingredient.estimated).length,
-    },
     rated,
     unknown,
     isEmpty: parsed.length === 0,
-    ...scoreIngredients(rated),
+    ...scoreIngredients(rated, rated.length + unknown.length),
   };
 }
