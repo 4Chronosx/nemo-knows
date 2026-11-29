@@ -192,6 +192,11 @@ export default function ScanScreen() {
             </>
           ) : (
             <>
+              {photo.phase === 'ready' && (
+                <Text style={s.instruction}>
+                  Take a photo of the ingredient list on the back of the product.
+                </Text>
+              )}
               <Text style={s.status} accessibilityLiveRegion="polite">
                 {photo.phase === 'reading'
                   ? 'Reading the label…'
@@ -256,5 +261,13 @@ const s = StyleSheet.create({
   barcodeFrame: { width: '78%', height: '52%' },
   labelFrame: { width: '86%', height: '78%' },
   actions: { paddingTop: 4 },
+  instruction: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '700',
+    lineHeight: 21,
+    textAlign: 'center',
+    marginTop: 12,
+  },
   status: { color: colors.mute, fontSize: 14, textAlign: 'center', marginVertical: 12 },
 });
