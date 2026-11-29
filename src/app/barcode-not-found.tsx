@@ -14,11 +14,10 @@ export default function BarcodeNotFoundScreen() {
         <Card>
           <Text style={s.title}>No worries, you can still check it</Text>
           <Text style={s.sub}>Read me the ingredient list from the back of the label instead.</Text>
-          {/* Label photo reading arrives with the OCR slice; keep the spot so the flow is already shaped. */}
-          <ChipButton label="Photo of ingredients (coming soon)" onPress={() => {}} disabled />
+          {/* replace, so going back from the photo or paste screen returns to the camera, not to this screen. */}
+          <PrimaryButton label="Photo of ingredients" onPress={() => router.replace('/label-photo')} />
           <View style={s.gap} />
-          {/* replace, so going back from the paste screen returns to the camera, not to this screen. */}
-          <PrimaryButton label="Type or paste ingredients" onPress={() => router.replace('/paste')} />
+          <ChipButton label="Type or paste ingredients" onPress={() => router.replace('/paste')} />
         </Card>
       </ScrollView>
     </View>

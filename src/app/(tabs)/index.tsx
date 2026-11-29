@@ -160,7 +160,7 @@ export default function ScanScreen() {
           </Text>
         )}
 
-        <ChipButton label="Photo of ingredients (coming soon)" onPress={() => {}} disabled />
+        <ChipButton label="Photo of ingredients" onPress={() => router.push('/label-photo')} />
         <View style={s.gap} />
         <PrimaryButton label="Type or paste ingredients" onPress={paste} />
       </ScrollView>

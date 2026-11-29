@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { extractTextFromImage, isSupported } from 'expo-text-extractor';
 
 import { recognizedLinesToText } from './recognized-text';
@@ -24,5 +25,17 @@ export async function readLabelPhoto(uri: string): Promise<ReadOutcome> {
     return text ? { status: 'read', text } : { status: 'unreadable' };
   } catch {
     return { status: 'failed' };
+  }
+}
+
+/**
+ * Deletes a label photo once it has been read. The camera saves it to the app's cache, and
+ * nothing should keep it. Failing to delete is harmless (the OS clears the cache), so it never throws.
+ */
+export function discardPhoto(uri: string): void {
+  try {
+    new File(uri).delete();
+  } catch {
+    // Already gone, or not ours to delete: nothing to do.
   }
 }
