@@ -15,9 +15,9 @@ miss, rates the ingredient from public data and caches the result:
 
 The OpenRouter key exists only as a function secret. No other key is needed.
 
-> **Status:** the pipeline is covered by unit tests (`npm test`) and the build scripts have
-> been run on the real downloads, but it has not yet been run against a live Supabase
-> project. See "Before relying on it" below.
+> **Status:** covered by unit tests (`npm test`) and checked live on 2026-11-29 against the
+> linked Supabase project (see "Live check" at the end). Not yet signed off by the project
+> owner.
 
 ## One-time setup
 
@@ -64,28 +64,34 @@ supporting functions (triclosan: deodorant, preservative) comes out inactive.
 
 ## Loading the reference data
 
-Both tables are built from public downloads, kept outside git, and loaded once. Re-running
-either script on a newer download refreshes the rows (the SQL upserts). The scripts need
-Node 22.18 or newer, which runs TypeScript directly; a harmless `MODULE_TYPELESS_PACKAGE_JSON`
-warning is printed.
+Both tables are built from public downloads that are kept outside git. They are loaded with
+`scripts/load-reference-data-cli.ts`, which uploads the rows through the project's REST API,
+so no `psql` or SQL editor is needed. Re-running it on a newer download refreshes the rows.
+The scripts need Node 22.18 or newer, which runs TypeScript directly; a harmless
+`MODULE_TYPELESS_PACKAGE_JSON` warning is printed.
 
-**Aquatic toxicity** (`aquatic_toxicity`, about 5,400 chemicals, a few hundred KB of SQL):
+The loader needs two environment variables: `SUPABASE_URL` (`https://<ref>.supabase.co`) and
+`SUPABASE_SERVICE_ROLE_KEY` (from the project's API settings). The key is only sent as a
+request header and is never printed; keep it out of git and shell history.
+
+**Aquatic toxicity** (`aquatic_toxicity`, about 5,400 chemicals):
 
 ```bash
 # unzip aquatic-all-<date>.zip from gaftp.epa.gov/ecotox/data-pulls/ into its own folder, then
-node scripts/build-ecotox-cli.ts <folder>/aquatic-all-<date>.csv ecotox.sql
+node scripts/load-reference-data-cli.ts ecotox <folder>/aquatic-all-<date>.csv
 ```
 
-**Cosmetic functions** (`ingredient_functions`, about 22,000 rows, a few MB of SQL):
+**Cosmetic functions** (`ingredient_functions`, about 22,000 rows):
 
 ```bash
 curl -O https://static.openbeautyfacts.org/data/taxonomies/ingredients-cosing-obf.json
-node scripts/build-ingredient-functions-cli.ts ingredients-cosing-obf.json functions.sql
+node scripts/load-reference-data-cli.ts functions ingredients-cosing-obf.json
 ```
 
-Apply each generated file to the project's database, for example
-`psql "<connection string>" -f ecotox.sql` (the larger file is better loaded with `psql` than
-pasted into the SQL editor). Do not commit the downloads or the generated SQL.
+To get SQL instead (to review it, or to run it with `psql`), use
+`scripts/build-ecotox-cli.ts <csv> <out.sql>` and
+`scripts/build-ingredient-functions-cli.ts <json> <out.sql>`; the generated files upsert too.
+Do not commit the downloads or the generated SQL.
 
 ## Where things live
 
@@ -99,7 +105,8 @@ pasted into the SQL editor). Do not commit the downloads or the generated SQL.
 - `migrations/` creates the tables and lookup functions. `*_seed_ingredients.sql` is generated
   from `src/domain/ingredients-db.ts`; if the seed changes, add a new migration rather than
   editing the old one.
-- `scripts/` builds the two reference tables and the seed SQL.
+- `scripts/` builds and loads the two reference tables and builds the seed SQL
+  (`load-reference-data-cli.ts` uploads rows over REST; the `build-*-cli.ts` scripts write SQL).
 - Limits (30 lookups per install per hour, 2000 per day for the whole app) are constants at
   the top of `functions/lookup-ingredient/index.ts`.
 
@@ -116,9 +123,26 @@ pasted into the SQL editor). Do not commit the downloads or the generated SQL.
   only apply to ingredients the app did not already know. Existing cached estimates stay
   estimates until they are re-rated.
 
-## Before relying on it
+## Live check (2026-11-29)
 
-Not yet done: apply the migrations to a project, load both tables, deploy, and look up a
-few ingredients end to end (a regulated one such as oxybenzone, a common one such as
-niacinamide, "fragrance", and a made-up name). The project owner also needs to sign off on
-the thresholds, the median rule and the regulation list.
+Run against the linked project: the migrations applied cleanly, both tables loaded (5,416
+chemicals and 21,900 ingredients, matching the build scripts' counts), and the function was
+deployed. Eight lookups through an anonymous sign-in gave:
+
+- 4-methylbenzylidene camphor: rules, high (regulation list), noted as banned in Palau and Thailand.
+- Propylene glycol and formaldehyde: rules, low, from ECOTOX toxicity data. A repeat lookup
+  came from the cache.
+- Xanthan gum: labelled estimate, since nothing could rate it.
+- A made-up name and a name containing instructions: "not an ingredient".
+
+Seen but not fixed:
+
+- Sea-life tags came back empty for the rules-rated high ingredient, because the facts name no
+  species. The impact view will show nothing for such ingredients until this is decided.
+- Formaldehyde rates low because its median acute aquatic result is above 10 mg/L; that is the
+  threshold working as written.
+- Notes sometimes use terms such as "median toxicity threshold".
+- The "a source failed, so don't cache" path is covered by unit tests but was not triggered live.
+
+Still to do: the project owner signs off on the thresholds, the median rule and the
+regulation list.
