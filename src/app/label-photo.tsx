@@ -89,7 +89,7 @@ export default function LabelPhotoScreen() {
         : { text: cleaned.text };
     } finally {
       // The photo has done its job. It never left the phone, and it doesn't stay on it.
-      discardPhoto(picture.uri);
+      await discardPhoto(picture.uri);
     }
   };
 
