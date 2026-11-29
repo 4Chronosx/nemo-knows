@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ImpactRow, ImpactSheet } from '@/components/Impact';
 import {
   Attribution,
   Card,
@@ -19,8 +20,9 @@ import {
 import { analyzeLabel } from '@/domain/analyze';
 import { featuredIngredients, filterByKind, type KindFilter } from '@/domain/featured';
 import { guidanceFor } from '@/domain/guidance';
+import { groupImpact } from '@/domain/impact';
 import { lookupKey } from '@/domain/lookup-key';
-import type { Tier } from '@/domain/types';
+import type { SeaGroupId, Tier } from '@/domain/types';
 import { useResolvedIngredients } from '@/hooks/useResolvedIngredients';
 import { colors } from '@/theme/colors';
 
@@ -53,6 +55,8 @@ export default function ResultScreen() {
   }>();
   const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState<KindFilter>('all');
+  // The group id stays after the sheet closes, so its content doesn't blank mid-slide.
+  const [sheet, setSheet] = useState<{ id: SeaGroupId; open: boolean } | null>(null);
   // What the phone already knows: shown immediately, no network involved.
   const local = useMemo(() => analyzeLabel(text ?? '', name), [text, name]);
   // Unknown names are looked up in the background and re-scored as each one lands.
@@ -73,6 +77,8 @@ export default function ResultScreen() {
   const featured = useMemo(() => featuredIngredients(analysis.rated), [analysis.rated]);
   const tips = useMemo(() => guidanceFor(analysis.rated), [analysis.rated]);
   const listed = useMemo(() => filterByKind(analysis.rated, filter), [analysis.rated, filter]);
+  // Only rated ingredients: names still being looked up never count toward a group.
+  const groups = useMemo(() => groupImpact(analysis.rated), [analysis.rated]);
 
   if (analysis.isEmpty) {
     return (
@@ -195,9 +201,41 @@ export default function ResultScreen() {
           </Card>
         )}
 
+        {hasRated && (
+          <Card>
+            <Text style={s.title}>Who and what is affected</Text>
+            {groups.length > 0 ? (
+              <>
+                <Text style={s.sub}>
+                  {checking
+                    ? 'Still checking some ingredients, so this may grow. Tap a group to see why.'
+                    : !allRated
+                      ? 'I couldn’t check every ingredient, so this may be incomplete. Tap a group to see why.'
+                      : 'Tap a group to see why.'}
+                </Text>
+                <ImpactRow groups={groups} onSelect={(id) => setSheet({ id, open: true })} />
+              </>
+            ) : (
+              <Text style={s.sub}>
+                {checking
+                  ? 'Still checking some ingredients…'
+                  : !allRated
+                    ? 'I couldn’t check every ingredient, so I can’t say no sea life is affected.'
+                    : 'Good news! None of the ingredients I rated look linked to sea-life concerns.'}
+              </Text>
+            )}
+          </Card>
+        )}
+
         <Disclaimer />
         {source === 'barcode' && <Attribution />}
       </ScrollView>
+
+      <ImpactSheet
+        group={groups.find((group) => group.id === sheet?.id)}
+        visible={sheet?.open ?? false}
+        onClose={() => setSheet((current) => current && { ...current, open: false })}
+      />
     </View>
   );
 }
