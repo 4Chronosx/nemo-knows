@@ -11,7 +11,7 @@ describe('analyzeLabel', () => {
       const result = analyzeLabel(sunscreenA.ingredients, sunscreenA.name);
       expect(result.productName).toBe(sunscreenA.name);
       expect(result.counts).toEqual({ high: 2, moderate: 6, low: 4 });
-      expect(result.score).toBe(8);
+      expect(result.score).toBe(2);
       expect(result.tier).toBe('upset');
       expect(result.unknown).toEqual([]);
       expect(result.isEmpty).toBe(false);
@@ -28,7 +28,7 @@ describe('analyzeLabel', () => {
     it('rates the scrub body wash as upsetting', () => {
       const result = analyzeLabel(scrub.ingredients);
       expect(result.counts).toEqual({ high: 2, moderate: 4, low: 3 });
-      expect(result.score).toBe(24);
+      expect(result.score).toBe(29);
       expect(result.tier).toBe('upset');
     });
   });
@@ -61,6 +61,33 @@ describe('analyzeLabel', () => {
   it('carries the stated percentage', () => {
     const [first] = analyzeLabel('Oxybenzone 6%, Water').rated;
     expect(first.percent).toBe(6);
+  });
+
+  describe('weighting', () => {
+    it('scores the same ingredients lower when the concerning one is near the top', () => {
+      const early = analyzeLabel('Triclosan, Water, Glycerin, Tocopherol, Dimethicone').score;
+      const late = analyzeLabel('Water, Glycerin, Tocopherol, Dimethicone, Triclosan').score;
+      expect(early).toBeLessThan(late as number);
+    });
+
+    it('counts names it does not recognise as taking up a place on the label', () => {
+      const noGap = analyzeLabel('Water, Triclosan').score;
+      const gap = analyzeLabel('Water, Hyaluronic Acid, Niacinamide, Triclosan').score;
+      expect(gap).toBeGreaterThan(noGap as number);
+    });
+
+    it('uses a stated percentage over position', () => {
+      const trace = analyzeLabel('Water, Glycerin, Tocopherol, Dimethicone, Triclosan').score;
+      const stated = analyzeLabel('Water, Glycerin, Tocopherol, Dimethicone, Triclosan 6%').score;
+      expect(stated).toBeLessThan(trace as number);
+    });
+
+    it('does not let the display order change the weighting', () => {
+      // Triclosan is listed last but sorted first in `rated`; its score must still reflect the end.
+      const result = analyzeLabel('Water, Glycerin, Tocopherol, Dimethicone, Triclosan');
+      expect(result.rated[0].position).toBe(4);
+      expect(result.rated[0].ingredient.id).toBe('triclosan');
+    });
   });
 
   describe('active and inactive', () => {
