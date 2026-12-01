@@ -28,6 +28,13 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => <TabIcon name="history" color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="life"
+        options={{
+          title: 'Sea life',
+          tabBarIcon: ({ color }) => <TabIcon name="life" color={color} />,
+        }}
+      />
     </Tabs>
   );
 }
