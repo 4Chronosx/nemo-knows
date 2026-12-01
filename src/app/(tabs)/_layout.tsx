@@ -42,6 +42,13 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => <TabIcon name="home" color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="me"
+        options={{
+          title: 'Me',
+          tabBarIcon: ({ color }) => <TabIcon name="me" color={color} />,
+        }}
+      />
     </Tabs>
   );
 }

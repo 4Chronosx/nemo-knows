@@ -3,11 +3,15 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { featuredIngredients, filterByKind, type KindFilter } from '@/domain/featured';
+import { guardMatches } from '@/domain/guard';
 import { guidanceFor } from '@/domain/guidance';
 import { groupImpact } from '@/domain/impact';
+import { reportPrefillParams } from '@/domain/report';
 import type { Analysis, SeaGroupId, Tier } from '@/domain/types';
+import { useGuardKeys } from '@/hooks/useGuardKeys';
 import { colors } from '@/theme/colors';
 
+import { GUARD_SAY, GuardBanner } from './GuardAlert';
 import { ImpactRow, ImpactSheet } from './Impact';
 import {
   Attribution,
@@ -75,6 +79,13 @@ export function ResultView({
   const listed = useMemo(() => filterByKind(analysis.rated, filter), [analysis.rated, filter]);
   // Only rated ingredients: names still being looked up never count toward a group.
   const groups = useMemo(() => groupImpact(analysis.rated), [analysis.rated]);
+  // The person's guard list is an alert only: it adds a banner and tags and leaves the score alone.
+  const guardKeys = useGuardKeys();
+  const guarded = useMemo(
+    () => guardMatches(analysis.rated, guardKeys),
+    [analysis.rated, guardKeys],
+  );
+  const guardedIds = useMemo(() => new Set(guarded.map((item) => item.id)), [guarded]);
 
   if (analysis.isEmpty) {
     return (
@@ -98,10 +109,14 @@ export function ResultView({
         <Hero mood={tier ?? 'worried'}>
           {checking
             ? 'Hang on, I’m looking up a few ingredients…'
-            : tier
-              ? SAY[tier]
-              : 'I don’t know these ingredients yet, so I can’t give a score.'}
+            : guarded.length > 0
+              ? GUARD_SAY
+              : tier
+                ? SAY[tier]
+                : 'I don’t know these ingredients yet, so I can’t give a score.'}
         </Hero>
+
+        {guarded.length > 0 && <GuardBanner names={guarded.map((item) => item.name)} />}
 
         <Card>
           <View style={s.scoreRow}>
@@ -148,7 +163,11 @@ export function ResultView({
                 : 'Nothing is high concern, but these are worth knowing about.'}
             </Text>
             {featured.items.map((item) => (
-              <IngredientRow key={item.ingredient.id} item={item} />
+              <IngredientRow
+                key={item.ingredient.id}
+                item={item}
+                guarded={guardedIds.has(item.ingredient.id)}
+              />
             ))}
           </Card>
         )}
@@ -166,6 +185,20 @@ export function ResultView({
             {pending.map((item) => (
               <PendingRow key={item.name} name={item.name} status={item.status} />
             ))}
+            {!checking && (
+              <ChipButton
+                label="Report them"
+                onPress={() =>
+                  router.dismissTo({
+                    pathname: '/me',
+                    params: reportPrefillParams(
+                      analysis.productName,
+                      pending.map((item) => item.name),
+                    ),
+                  })
+                }
+              />
+            )}
           </Card>
         )}
 
@@ -191,7 +224,13 @@ export function ResultView({
                 {listed.length === 0 ? (
                   <Text style={s.sub}>{EMPTY_FILTER[filter]}</Text>
                 ) : (
-                  listed.map((item) => <IngredientRow key={item.ingredient.id} item={item} />)
+                  listed.map((item) => (
+                    <IngredientRow
+                      key={item.ingredient.id}
+                      item={item}
+                      guarded={guardedIds.has(item.ingredient.id)}
+                    />
+                  ))
                 )}
               </>
             )}

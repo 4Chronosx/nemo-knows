@@ -6,6 +6,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { Concern, RatedIngredient, Tier } from '@/domain/types';
 import { colors } from '@/theme/colors';
 
+import { GuardTag } from './GuardAlert';
 import { Mascot } from './Mascot';
 
 export const DISCLAIMER =
@@ -169,12 +170,20 @@ export function ConcernPill({ concern }: { concern: Concern }) {
   );
 }
 
-export function IngredientRow({ item }: { item: RatedIngredient }) {
+export function IngredientRow({
+  item,
+  guarded = false,
+}: {
+  item: RatedIngredient;
+  /** True when the ingredient is on the person's guard list. Shows a tag and changes nothing else. */
+  guarded?: boolean;
+}) {
   const { ingredient, kind } = item;
   return (
     <View style={s.ingredient}>
       <Text style={s.ingredientName}>{ingredient.name}</Text>
       <View style={s.meta}>
+        {guarded && <GuardTag />}
         <View style={[s.tag, kind === 'active' && s.tagActive]}>
           <Text style={[s.tagText, kind === 'active' && s.tagActiveText]}>
             {kind === 'active' ? 'ACTIVE' : 'INACTIVE'}
