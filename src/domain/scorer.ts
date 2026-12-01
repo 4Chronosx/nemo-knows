@@ -29,7 +29,7 @@ const VERDICTS: Record<Tier, string> = {
 
 const NOTHING_RECOGNISED = "I don't recognise these ingredients yet";
 
-function tierFor(score: number): Tier {
+export function tierFor(score: number): Tier {
   if (score >= GOOD_MIN) return 'good';
   if (score >= WORRIED_MIN) return 'worried';
   return 'upset';
