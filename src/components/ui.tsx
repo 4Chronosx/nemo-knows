@@ -248,19 +248,38 @@ export function Attribution() {
   );
 }
 
-export function TabIcon({ name, color }: { name: 'scan' | 'history'; color: ColorValue }) {
+export type TabIconName = 'scan' | 'history' | 'life' | 'home' | 'me';
+
+/** Line icons for the tab bar. They take the tab's tint, so the active and inactive colours apply. */
+export function TabIcon({ name, color }: { name: TabIconName; color: ColorValue }) {
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      {name === 'scan' ? (
+      {name === 'scan' && (
         <>
           <Path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
           <Path d="M4 12h16" />
         </>
-      ) : (
+      )}
+      {name === 'history' && (
         <>
           <Circle cx={12} cy={12} r={8} />
           <Path d="M12 8v4l3 2" />
         </>
+      )}
+      {name === 'life' && (
+        // A fish: body, tail and eye.
+        <>
+          <Path d="M3 12c2.5-4.5 8.5-6 13-2.5l5-3v11l-5-3C11.5 18 5.5 16.5 3 12z" />
+          <Circle cx={8} cy={11.5} r={0.6} />
+        </>
+      )}
+      {name === 'home' && (
+        // A branching coral on a base.
+        <Path d="M12 20v-9M12 15l-5-5V6M12 13l4-4V5M5 20h14" />
+      )}
+      {name === 'me' && (
+        // A shield, for the guard list.
+        <Path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" />
       )}
     </Svg>
   );
