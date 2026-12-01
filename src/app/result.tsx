@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { type PendingItem, ResultView } from '@/components/ResultView';
 import { analyzeLabel } from '@/domain/analyze';
 import { lookupKey } from '@/domain/lookup-key';
+import { useRecordScan } from '@/hooks/useRecordScan';
 import { useResolvedIngredients } from '@/hooks/useResolvedIngredients';
 import { saveScan } from '@/services/history-store';
 import { createScan } from '@/services/scan-record';
@@ -46,6 +47,8 @@ export default function ResultScreen() {
   useEffect(() => {
     if (scan) void saveScan(scan);
   }, [scan]);
+  // The same finished scan also counts toward the Home tab (once; reopened scans never get here).
+  useRecordScan(scan);
 
   return <ResultView analysis={analysis} pending={pending} source={source} />;
 }
